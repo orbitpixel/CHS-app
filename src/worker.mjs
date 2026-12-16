@@ -7,7 +7,7 @@ const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-sto
 const isSecret=x=>typeof x==='string'&&x.length>=32;
 const uuid=()=>crypto.randomUUID();
 const cookiePattern=/^[0-9a-f]{64}$/;
-const societyValues=(f,prefix='')=>({name:f(prefix+'name').trim(),slug:f(prefix+'slug').trim(),timezone:f('timezone').trim(),currency:f('currency')});
+const societyValues=f=>({name:f('name').trim(),slug:f('slug').trim(),timezone:f('timezone').trim(),currency:f('currency')});
 async function handler(req,env) {
  const url=new URL(req.url),path=url.pathname,local=['localhost','127.0.0.1','[::1]'].includes(url.hostname),secure=url.protocol==='https:';
  if(!secure&&!local) return new Response('HTTPS required',{status:400});
@@ -22,7 +22,8 @@ async function handler(req,env) {
  const error=(message,status)=>page('Error','<div class="alert alert-danger">'+message+'</div>',status);
  let user=null,brand='CHS App';
  if(!['GET','POST'].includes(req.method))return result('Method not allowed',405,{allow:'GET, POST'});
- if(!['/','/install','/login','/logout','/admin','/select-society'].includes(path))return error('Page not found.',404);
+ if(path==='/install')return req.method==='GET'?go('/'):error('Page not found.',404);
+ if(!['/','/login','/logout','/admin','/select-society'].includes(path))return error('Page not found.',404);
  const db=env.DB;
  if(!db)return error('D1 database binding DB is missing.',503);
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
@@ -41,35 +42,13 @@ async function handler(req,env) {
   const params=new URLSearchParams(new TextDecoder().decode(bytes));f=k=>params.get(k)||'';
   if(!cookies[prefix+'chs_csrf']||!(await equal(f('csrf'),csrf)))return error('Invalid form token. Reload the page.',403);
  }
- const table=await q("SELECT name FROM sqlite_master WHERE type='table' AND name='chs_installation'").first();
- const installed=table?await q('SELECT application_name FROM chs_installation WHERE id=1').first():null;
- const setupProblems=['CHS_SETUP_TOKEN','CHS_AUTH_PEPPER'].flatMap(name=>{
-  const value=env[name];
-  return isSecret(value)?[]:[name+(typeof value==='string'?' must contain at least 32 characters.':' is not available in this deployed Worker.')];
- });
- const setupReady=setupProblems.length===0;
- if(!installed){
-  if(path!=='/install')return go('/install');
-  if(req.method==='GET')return page('Install',v.installer(csrf,setupReady,setupProblems.join(' ')),setupReady?200:503);
-  if(!setupReady)return error('Set independent installation and authentication secrets first.',503);
-  if(!await equal(f('setup_token'),env.CHS_SETUP_TOKEN))return page('Install',v.installer(csrf,true,'Invalid installation token.'),403);
-  const name=f('application_name').trim(),s=societyValues(f,'society_'),email=f('email').trim().toLowerCase(),pass=f('password');
-  if(!name||name.length>100||!societyValid(s)||!validEmail(email)||!validPassword(pass)||pass!==f('confirm_password'))return page('Install',v.installer(csrf,true,'Check the supplied details and matching passwords (minimum 12 characters).'),400);
-  const uid=uuid(),sid=uuid(),mid=uuid();
-  const hashed=await hashPassword(pass,env.CHS_AUTH_PEPPER);
-  try{
-   await db.batch([...statements.map(sql=>db.prepare(sql)),
-    q("INSERT INTO chs_installation(id,application_name) VALUES(CASE WHEN EXISTS(SELECT 1 FROM chs_users) OR EXISTS(SELECT 1 FROM chs_societies) THEN 0 ELSE 1 END,?)",name),
-    q('INSERT INTO chs_users(id,email,password_hash,is_platform_admin) VALUES(?,?,?,1)',uid,email,hashed),
-    q('INSERT INTO chs_societies(id,name,slug,timezone,currency) VALUES(?,?,?,?,?)',sid,s.name,s.slug,s.timezone,s.currency),
-    q("INSERT INTO chs_memberships(id,user_id,society_id,status) VALUES(?,?,?,'active')",mid,uid,sid),
-    q("INSERT INTO chs_membership_roles(membership_id,role) VALUES(?,'society_admin')",mid)]);
-  }catch{return page('Install',v.installer(csrf,true,'Installation could not complete. If already installed, open the sign-in page.'),409);}
-  return go('/?installed=1');
- }
- brand=installed.application_name;
- if(!isSecret(env.CHS_AUTH_PEPPER))return error('Authentication secret is missing. Contact the administrator.',503);
- if(path==='/install')return go('/');
+ if(!isSecret(env.CHS_AUTH_PEPPER))return error('Authentication is not configured. Contact the administrator.',503);
+ // Idempotent schema initialization, separate from account creation. No public installer.
+ const table=await q("SELECT name FROM sqlite_master WHERE type='table' AND name='chs_users'").first();
+ if(!table)await db.batch(statements.map(sql=>db.prepare(sql)));
+ // Retain existing branding and the legacy singleton as an atomic first-account guard.
+ const initialized=await q('SELECT application_name FROM chs_installation WHERE id=1').first();
+ brand=initialized?.application_name||'CHS App';
  const token=cookies[prefix+'chs_session'];const tokenHash=cookiePattern.test(token||'')?await digest(token):null;
  if(tokenHash)user=await q('SELECT u.id,u.email,u.is_platform_admin,s.society_id FROM chs_sessions s JOIN chs_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1',tokenHash,now()).first();
  if(path==='/logout'){
@@ -84,14 +63,42 @@ async function handler(req,env) {
   const key=await keyed(env.CHS_AUTH_PEPPER,'login-ip:'+ip);
   const attempt=await q('INSERT INTO chs_login_attempts(attempt_key,window_start,attempts) VALUES(?,?,1) ON CONFLICT(attempt_key) DO UPDATE SET attempts=CASE WHEN window_start=excluded.window_start THEN MIN(attempts+1,1000) ELSE 1 END,window_start=excluded.window_start RETURNING attempts',key,window).first();
   if(attempt.attempts>12)return page('Sign in',v.login(csrf,'Too many sign-in attempts. Try again in 15 minutes.'),429);
-  const account=validEmail(email)?await q('SELECT id,password_hash,active FROM chs_users WHERE email=?',email).first():null;
-  const verified=validPassword(pass)&&await verifyPassword(pass,env.CHS_AUTH_PEPPER,account?.password_hash);
+  let account=validEmail(email)?await q('SELECT id,password_hash,active FROM chs_users WHERE email=?',email).first():null;
+  let verified=false;
+  // The first administrator uses the normal sign-in page. Only credentials
+  // provisioned by the operator in Worker secrets can create the initial account.
+  if(!account&&!initialized&&validEmail(email)&&validPassword(pass)){
+   const adminEmail=String(env.CHS_ADMIN_EMAIL||'').trim().toLowerCase();
+   const adminPassword=env.CHS_ADMIN_PASSWORD;
+   const empty=await q('SELECT NOT EXISTS(SELECT 1 FROM chs_users) AND NOT EXISTS(SELECT 1 FROM chs_societies) AS empty').first();
+   if(empty?.empty&&validEmail(adminEmail)&&validPassword(adminPassword)&&await equal(email,adminEmail)&&await equal(pass,adminPassword)){
+    const name=String(env.CHS_SOCIETY_NAME||'Housing Society').trim();
+    const s={name,slug:'main-society',timezone:'Asia/Kolkata',currency:'INR'};
+    if(!societyValid(s))return error('Society configuration is invalid. Contact the administrator.',503);
+    const uid=uuid(),sid=uuid(),mid=uuid(),hashed=await hashPassword(pass,env.CHS_AUTH_PEPPER);
+    try{
+     // D1 batch is atomic; singleton constraint prevents concurrent or repeat bootstrap.
+     await db.batch([
+      q("INSERT INTO chs_installation(id,application_name) VALUES(CASE WHEN EXISTS(SELECT 1 FROM chs_users) OR EXISTS(SELECT 1 FROM chs_societies) THEN 0 ELSE 1 END,?)",brand),
+      q('INSERT INTO chs_users(id,email,password_hash,is_platform_admin) VALUES(?,?,?,1)',uid,email,hashed),
+      q('INSERT INTO chs_societies(id,name,slug,timezone,currency) VALUES(?,?,?,?,?)',sid,s.name,s.slug,s.timezone,s.currency),
+      q("INSERT INTO chs_memberships(id,user_id,society_id,status) VALUES(?,?,?,'active')",mid,uid,sid),
+      q("INSERT INTO chs_membership_roles(membership_id,role) VALUES(?,'society_admin')",mid)]);
+     account={id:uid,active:1};verified=true;
+    }catch{
+     // Another simultaneous sign-in may have completed; never overwrite accounts.
+     account=await q('SELECT id,password_hash,active FROM chs_users WHERE email=?',email).first();
+     if(!account)return error('Could not initialize the administrator. Contact the administrator.',503);
+    }
+   }
+  }
+  if(!verified)verified=validPassword(pass)&&await verifyPassword(pass,env.CHS_AUTH_PEPPER,account?.password_hash);
   if(!account?.active||!verified)return page('Sign in',v.login(csrf,'Invalid email or password.'),401);
   const newToken=random(),hash=await digest(newToken);
   await db.batch([q('DELETE FROM chs_sessions WHERE expires_at<=?',now()),q('DELETE FROM chs_login_attempts WHERE window_start<?',window-900),q('INSERT INTO chs_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)',hash,account.id,now()+43200)]);
   cookie('chs_session',newToken,43200);cookie('chs_csrf',random(),86400);return go('/');
  }
- if(!user){if(path!=='/')return error('Sign in required.',403);return page('Sign in',v.login(csrf,'',url.searchParams.get('installed')==='1'));}
+ if(!user){if(path!=='/')return error('Sign in required.',403);return page('Sign in',v.login(csrf));}
  const list=async()=> (await q("SELECT s.id,s.name,s.timezone,s.currency,group_concat(r.role,', ') roles FROM chs_memberships m JOIN chs_societies s ON s.id=m.society_id LEFT JOIN chs_membership_roles r ON r.membership_id=m.id WHERE m.user_id=? AND m.status='active' AND s.status='active' GROUP BY s.id ORDER BY s.name",user.id).all()).results;
  if(path==='/select-society'){
   if(req.method!=='POST')return error('Method not allowed.',405);
