@@ -2,6 +2,7 @@ import schema from '../migrations/0001_initial.sql';
 import * as v from './views.mjs';
 import {operations} from './operations.mjs';
 import {selectedSociety} from './operation-access.mjs';
+import {property} from './property.mjs';
 import {random,digest,equal,keyed,validPassword,validEmail,hashPassword,verifyPassword,societyValid,roles} from './security.mjs';
 const now=()=>Math.floor(Date.now()/1000);
 const statements=schema.split(';').map(s=>s.trim()).filter(Boolean);
@@ -25,7 +26,7 @@ async function handler(req,env) {
  let user=null,brand='CHS App';
  if(!['GET','POST'].includes(req.method))return result('Method not allowed',405,{allow:'GET, POST'});
  if(path==='/install')return req.method==='GET'?go('/'):error('Page not found.',404);
- if(!['/','/login','/logout','/admin','/select-society','/visitors','/staff'].includes(path))return error('Page not found.',404);
+ if(!['/','/login','/logout','/admin','/select-society','/visitors','/staff','/properties','/residents'].includes(path))return error('Page not found.',404);
  const db=env.DB;
  if(!db)return error('D1 database binding DB is missing.',503);
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
@@ -106,6 +107,9 @@ async function handler(req,env) {
   if(req.method!=='POST')return error('Method not allowed.',405);
   const sid=f('society_id');if(!(await list()).some(s=>s.id===sid))return error('Society access denied.',403);
   await q('UPDATE chs_sessions SET society_id=? WHERE token_hash=?',sid,tokenHash).run();return go('/');
+ }
+ if(path==='/properties'||path==='/residents'){
+  return property({path,req,url,db,q,user,society:selectedSociety(user,await list()),f,csrf,page,error,go});
  }
  if(path==='/visitors'||path==='/staff'){
   const societies=await list();
