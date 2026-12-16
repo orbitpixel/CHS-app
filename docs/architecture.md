@@ -1,9 +1,7 @@
-# Architecture: shared-hosted plain PHP
+# Architecture
 
-- Entry points under public/: installer, login/dashboard, administration, society selection, logout. Server-rendered HTML uses local Bootstrap CSS and jQuery for progressive enhancement; no JS build tool.
-- Private app/: PHP bootstrap, PDO connection, authentication and authorization, layout and schema. Private config/ outside document root. Never trust HTTP forwarding headers for HTTPS or identities; configure HTTPS at the PHP web server.
-- MySQL: six InnoDB tables with chs_ prefix: installation singleton, users, societies, memberships, membership roles, login attempts. Users global; society access only through active membership in an active society. Platform administrator is not automatically a member of other societies; an explicit grant is required.
-- A named advisory lock serializes installation; idempotent DDL is separate from the transaction creating admin/society/membership and durable lock. Existing data is not overwritten. Setup token and CSRF required. Credentials configured server-side instead of arbitrary database connection input in browser. Setup token is removed after completion.
-- Database-backed login throttling uses an HMAC of peer IP and fixed 15-minute windows; configure web-server/WAF throttling too, especially behind a reverse proxy. Operational job for pruning old attempt records, invitation/password reset and MFA remain pending. Use HTTPS and protected PHP session storage.
-- Admin bootstrap permits platform admins to create societies and explicitly grant roles. Admin role does not bypass membership checks in workspace. No operational member/finance records yet; add tenant-scoped data and permissions per module individually. All future CRUD must use prepared statements and verify both society and object permissions on every request.
-- Previous React/Django, PostgreSQL, Docker Compose, Node package manager and Cloudflare deployment workflows are removed from the active repo. The earlier commits remain retrievable in Git history. GitHub Actions provides syntax/unit and native MySQL HTTP checks. No live deployment is automated.
+Browser → Worker HTTPS routes → D1 prepared statements. Bootstrap CSS, jQuery and progressive setup JS are static assets. HTML is rendered by the Worker with escaped user input. D1 is the durable source of truth; no in-memory session dependency.
+
+Routes: GET / (dashboard or login), GET/POST /install (first-run only), POST /login and /logout, POST /select-society (active membership required), GET/POST /admin (platform administrator only). Future REST API routes will use the same authorization and tenant scoping.
+
+D1 relationships: users 1:N memberships N:1 societies; memberships 1:N membership_roles; users 1:N sessions (optional selected society); installation singleton; login_attempts keyed by HMAC of client IP. Schema initialization and first administrator creation are one D1 batch. Primary keys use random UUIDs, secrets never live in SQL. Future business records must include society_id and tenant-scoped access checks.

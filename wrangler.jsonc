@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chs-app",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {"directory":"./public","binding":"ASSETS"},
+  "d1_databases": [{"binding":"DB","database_name":"chs-app-db","migrations_dir":"migrations"}],
+  "rules": [{"type":"Text","globs":["**/*.sql"],"fallthrough":true}],
+  "observability": {"enabled":true}
+}

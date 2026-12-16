@@ -1,0 +1,3 @@
+# Replace both with independently generated random secrets (at least 32 characters).
+CHS_SETUP_TOKEN=
+CHS_AUTH_PEPPER=
