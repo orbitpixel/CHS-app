@@ -87,3 +87,17 @@ jobs:
         run: docker compose logs app
       - if: always()
         run: docker compose down -v
+  cloudflare:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:cloudflare
+      - name: Build Container and Worker (dry run; no deploy)
+        run: npm run cloudflare:check

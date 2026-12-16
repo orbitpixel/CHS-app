@@ -1,0 +1,58 @@
+name: Deploy CHS App to Cloudflare
+on:
+  workflow_dispatch:
+    inputs:
+      enable_setup:
+        description: "Enable first-run installer (only for a new private database)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: chs-cloudflare-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:cloudflare
+      - name: Deploy (manual approval, paid platform)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CHS_PUBLIC_HOST: ${{ vars.CHS_PUBLIC_HOST }}
+          POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+          POSTGRES_PORT: ${{ vars.POSTGRES_PORT }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          CHS_SETUP_TOKEN: ${{ secrets.CHS_SETUP_TOKEN }}
+          ENABLE_SETUP: ${{ inputs.enable_setup }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -eu
+          secret_file="$(mktemp "$RUNNER_TEMP/chs-worker-secrets.XXXXXX")"
+          trap 'rm -f "$secret_file"' EXIT
+          export SECRET_FILE="$secret_file"
+          node --input-type=module <<'JS'
+          import {writeFileSync} from "node:fs";
+          import {containerEnvironment} from "./cloudflare/config.mjs";
+          const keys=["CHS_PUBLIC_HOST","POSTGRES_HOST","POSTGRES_PORT","POSTGRES_DB","POSTGRES_USER","POSTGRES_PASSWORD","DJANGO_SECRET_KEY","CHS_SETUP_TOKEN"];
+          const values=Object.fromEntries(keys.map(key => [key,process.env[key] || ""]));
+          if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) throw new Error("Cloudflare credentials not configured");
+          values.POSTGRES_PORT ||= "5432";
+          if(process.env.ENABLE_SETUP !== "true") values.CHS_SETUP_TOKEN = "disabled";
+          else if(values.CHS_SETUP_TOKEN.length < 32) throw new Error("Generate a setup token of at least 32 characters");
+          containerEnvironment(values);
+          writeFileSync(process.env.SECRET_FILE,JSON.stringify(values),{mode:0o600});
+          JS
+          npm run cloudflare:deploy -- --secrets-file "$secret_file"

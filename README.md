@@ -6,6 +6,7 @@ Cooperative Housing Society Application — multi-tenant SaaS foundation.
 React + TypeScript + Tailwind frontend, Django REST Framework backend, PostgreSQL configuration, email login, CSRF-protected sessions, society membership and role models, membership-scoped API, initial migrations and CI. Includes a first-run CMS installation wizard and Docker self-hosting package. No payment, billing, resident or other operational modules are implemented yet.
 
 ## CMS-style installation
+Cloudflare Containers is an optional deployment target; see [Cloudflare deployment](docs/cloudflare.md). Docker Compose remains supported.
 Use the [self-hosted installation guide](docs/installation.md) for Docker Compose, private browser setup, the first society and administrator, and installation locking.
 
 ## Local setup

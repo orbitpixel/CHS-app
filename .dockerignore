@@ -9,3 +9,6 @@
 **/__pycache__
 **/staticfiles
 **/*.sqlite3
+.dev.vars
+.dev.vars.*
+.wrangler/
