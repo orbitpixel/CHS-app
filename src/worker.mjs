@@ -37,10 +37,14 @@ async function handler(req,env) {
  }
  const table=await q("SELECT name FROM sqlite_master WHERE type='table' AND name='chs_installation'").first();
  const installed=table?await q('SELECT application_name FROM chs_installation WHERE id=1').first():null;
- const setupReady=isSecret(env.CHS_SETUP_TOKEN)&&isSecret(env.CHS_AUTH_PEPPER);
+ const setupProblems=['CHS_SETUP_TOKEN','CHS_AUTH_PEPPER'].flatMap(name=>{
+  const value=env[name];
+  return isSecret(value)?[]:[name+(typeof value==='string'?' must contain at least 32 characters.':' is not available in this deployed Worker.')];
+ });
+ const setupReady=setupProblems.length===0;
  if(!installed){
   if(path!=='/install')return go('/install');
-  if(req.method==='GET')return page('Install',v.installer(csrf,setupReady),setupReady?200:503);
+  if(req.method==='GET')return page('Install',v.installer(csrf,setupReady,setupProblems.join(' ')),setupReady?200:503);
   if(!setupReady)return error('Set independent installation and authentication secrets first.',503);
   if(!await equal(f('setup_token'),env.CHS_SETUP_TOKEN))return page('Install',v.installer(csrf,true,'Invalid installation token.'),403);
   const name=f('application_name').trim(),s=societyValues(f,'society_'),email=f('email').trim().toLowerCase(),pass=f('password');
