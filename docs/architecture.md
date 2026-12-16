@@ -8,3 +8,7 @@
 - Status: session auth denies unauthenticated DRF requests with 403; inaccessible society returns 404. Full consistent SRS error envelope and pagination are deferred. Login error response is generic.
 - Before pilot: add MFA, login throttling, audit events, invite/password reset flow, tenant-scoped admin operations, role assignment policy, production deployment checks, backups, monitoring, privacy review, accessibility and end-to-end tests.
 - Next: building/unit/occupancy models and APIs, admin resident onboarding, tenant-safe tests. Billing only after charging rules confirmed. No real data.
+
+## CMS install decision
+- Operator configures PostgreSQL and token through environment; a browser wizard checks schema readiness and configures the first society and superuser. No arbitrary database connection or credential writes from the browser.
+- Installer row and tenant creation use an atomic transaction and PostgreSQL row lock. Existing data prevents takeover. Disable token after setup. Docker binds HTTP to loopback; use production settings and trusted HTTPS reverse proxy for public service.

@@ -52,3 +52,52 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm run build
+  installer-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable installation secrets
+        run: |
+          python3 - <<'PY'
+          import secrets
+          with open(".env", "w") as f:
+              for key in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD", "CHS_SETUP_TOKEN"):
+                  f.write(f"{key}={secrets.token_urlsafe(48)}\n")
+          PY
+      - run: docker compose up -d --build
+      - name: Verify container setup workflow
+        run: |
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/api/v1/install/status/; then break; fi
+            sleep 2
+          done
+          set -a
+          . ./.env
+          set +a
+          python3 infra/smoke_install.py
+      - name: Check lock after app restart
+        run: |
+          docker compose restart app
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/api/v1/install/status/ | grep -q '"installed"'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - if: failure()
+        run: docker compose logs app
+      - if: always()
+        run: docker compose down -v
+  cloudflare:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:cloudflare
+      - name: Build Container and Worker (dry run; no deploy)
+        run: npm run cloudflare:check
