@@ -3,7 +3,7 @@ import * as v from './views.mjs';
 import {random,digest,equal,keyed,validPassword,validEmail,hashPassword,verifyPassword,societyValid,roles} from './security.mjs';
 const now=()=>Math.floor(Date.now()/1000);
 const statements=schema.split(';').map(s=>s.trim()).filter(Boolean);
-const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
+const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'same-origin','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
 const isSecret=x=>typeof x==='string'&&x.length>=32;
 const uuid=()=>crypto.randomUUID();
 const cookiePattern=/^[0-9a-f]{64}$/;
@@ -28,7 +28,13 @@ async function handler(req,env) {
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  let f=()=>''; 
  if(req.method==='POST'){
-  if(req.headers.get('origin')!==url.origin || !req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return error('Invalid form origin or format.',403);
+  // A no-referrer policy can cause browsers to send Origin: null on a same-origin form.
+  // Accept an opaque/missing Origin only with browser-controlled same-origin Fetch Metadata.
+  // Explicit foreign origins always fail; the CSRF cookie/form check below still applies.
+  const origin=req.headers.get('origin'),fetchSite=req.headers.get('sec-fetch-site');
+  const sameOrigin=!fetchSite||fetchSite==='same-origin';
+  const trustedOrigin=sameOrigin&&(origin===url.origin||((origin===null||origin==='null')&&fetchSite==='same-origin'));
+  if(!trustedOrigin || req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return error('Invalid form origin or format.',403);
   const length=Number(req.headers.get('content-length')||0);if(length>16384)return error('Form too large.',413);
   const reader=req.body?.getReader();let size=0,parts=[];if(reader){while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>16384){await reader.cancel();return error('Form too large.',413)}parts.push(value);}}
   const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
