@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 const origin=process.env.CHS_TEST_URL||'http://127.0.0.1:8791';
 const jar=new Map();
-async function request(path,body,status) {
- const r=await fetch(origin+path,{redirect:'manual',method:body?'POST':'GET',headers:{cookie:[...jar].map(([k,v])=>k+'='+v).join('; '),...(body?{origin,'content-type':'application/x-www-form-urlencoded'}:{})},body:body?new URLSearchParams(body):undefined});
+async function request(path,body,status,extraHeaders={}) {
+ const r=await fetch(origin+path,{redirect:'manual',method:body?'POST':'GET',headers:{cookie:[...jar].map(([k,v])=>k+'='+v).join('; '),...(body?{origin,'content-type':'application/x-www-form-urlencoded'}:{}),...extraHeaders},body:body?new URLSearchParams(body):undefined});
  for(const c of r.headers.getSetCookie()){const [k,v]=c.split(';')[0].split('=');if(v)jar.set(k,v);else jar.delete(k);}
- const text=await r.text();assert.equal(r.status,status,path+': '+text.slice(0,350));return {text,location:r.headers.get('location')};
+ const text=await r.text();assert.equal(r.status,status,path+': '+text.slice(0,350));return {text,location:r.headers.get('location'),referrerPolicy:r.headers.get('referrer-policy')};
 }
 const csrf=()=>jar.get('chs_csrf');
 assert.equal((await request('/',null,303)).location,'/install');
-assert.match((await request('/install',null,200)).text,/Install CHS App/);
+const setup=await request('/install',null,200);assert.match(setup.text,/Install CHS App/);assert.equal(setup.referrerPolicy,'same-origin');
 const install={csrf:csrf(),setup_token:'0123456789abcdef0123456789abcdef',application_name:'CHS Test',society_name:'Sunrise Society',society_slug:'sunrise',timezone:'Asia/Kolkata',currency:'INR',email:'admin@example.com',password:'ExamplePass_12345',confirm_password:'ExamplePass_12345'};
 await request('/install',{...install,csrf:'invalid'},403);
 await request('/install',{...install,setup_token:'invalid'},403);
-await request('/install',install,303);
+await request('/install',install,403,{origin:'https://foreign.example','sec-fetch-site':'cross-site'});
+await request('/install',install,403,{origin:'null'});
+await request('/install',install,403,{origin:'null','sec-fetch-site':'cross-site'});
+await request('/install',install,403,{origin:'https://foreign.example','sec-fetch-site':'same-origin'});
+await request('/install',{...install,csrf:'invalid'},403,{origin:'null','sec-fetch-site':'same-origin'});
+await request('/install',install,303,{origin:'null','sec-fetch-site':'same-origin'});
 await request('/install',null,303);
 assert.match((await request('/',null,200)).text,/Sign in/);
 await request('/login',{csrf:csrf(),email:install.email,password:'Incorrect12345'},401);
