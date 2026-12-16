@@ -1,5 +1,7 @@
-/config/config.local.php
-.env
-.env.*
-*.log
-.DS_Store
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+dist/
+.env*
