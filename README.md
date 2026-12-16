@@ -3,7 +3,10 @@
 Cooperative Housing Society Application — multi-tenant SaaS foundation.
 
 ## Phase 1 (initial increment)
-React + TypeScript + Tailwind frontend, Django REST Framework backend, PostgreSQL configuration, email login, CSRF-protected sessions, society membership and role models, membership-scoped API, initial migrations and CI. No payment, billing, resident or other operational modules are implemented yet.
+React + TypeScript + Tailwind frontend, Django REST Framework backend, PostgreSQL configuration, email login, CSRF-protected sessions, society membership and role models, membership-scoped API, initial migrations and CI. Includes a first-run CMS installation wizard and Docker self-hosting package. No payment, billing, resident or other operational modules are implemented yet.
+
+## CMS-style installation
+Use the [self-hosted installation guide](docs/installation.md) for Docker Compose, private browser setup, the first society and administrator, and installation locking.
 
 ## Local setup
 Requirements: Python 3.12+, Node 22+, npm, PostgreSQL 16+ (or use SQLite for local smoke tests only).
@@ -18,7 +21,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Development settings default to SQLite when POSTGRES_DB is unset. To use PostgreSQL, create a database/user and copy the root .env.example to .env, fill a unique local password and export the variables in your shell before starting Django. Never commit that file. Django does not automatically load .env.
+Development settings default to SQLite when POSTGRES_DB is unset. For PostgreSQL, create a database/user and export POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_HOST and POSTGRES_PORT. The root .env.example is the Docker template, not a development settings file. Never commit credentials. Django does not automatically load .env. For browser first-run setup instead of createsuperuser, set CHS_SETUP_TOKEN to a private random value of at least 32 characters, apply migrations and start the app.
 
 In another terminal:
 ```sh
