@@ -1,48 +1,31 @@
-# CHS App
+# CHS App — PHP / MySQL Edition
 
-Cooperative Housing Society Application — multi-tenant SaaS foundation.
+Cooperative Housing Society Application. A traditional shared-hosting-compatible CMS foundation built with plain PHP, MySQL, Bootstrap CSS and jQuery. No Docker, Node/npm build, React, Python, Django, PostgreSQL or Cloudflare Containers required.
 
-## Phase 1 (initial increment)
-React + TypeScript + Tailwind frontend, Django REST Framework backend, PostgreSQL configuration, email login, CSRF-protected sessions, society membership and role models, membership-scoped API, initial migrations and CI. Includes a first-run CMS installation wizard and Docker self-hosting package. No payment, billing, resident or other operational modules are implemented yet.
+## Requirements
+- PHP 8.2+ with PDO MySQL and session support (PHP 8.3+ recommended).
+- MySQL 8.0+ (InnoDB); MariaDB compatibility is not yet verified.
+- Apache or another PHP-capable web server, SSL certificate, pre-created database and limited database user. Cloudflare may proxy DNS/HTTPS, but cannot execute this PHP app on Free Workers or Pages.
+- Bundled Bootstrap 5.3.9 and jQuery 3.7.1; no external CDN or dependency installation.
 
-## CMS-style installation
-Cloudflare Containers is an optional deployment target; see [Cloudflare deployment](docs/cloudflare.md). Docker Compose remains supported.
-Use the [self-hosted installation guide](docs/installation.md) for Docker Compose, private browser setup, the first society and administrator, and installation locking.
+## Install on shared hosting
+1. Upload the application directory to hosting, keeping **app/** and **config/** outside the public document root. In cPanel/Enhance or your host, point the domain/subdomain document root to the repository's **public/** directory. Do not serve the repository root. For an existing public_html deployment, place private folders one directory above public_html and deploy only the contents of public/ there; adjust the require paths if your directory layout differs.
+2. Create a new MySQL database and user with schema-creation and data privileges limited to that database. Do not use the root database account.
+3. Copy `config/config.example.php` to `config/config.local.php` (owner-readable only); populate database details. Generate **separate** private application and setup tokens:
+   ```sh
+   php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
+   ```
+   Run twice, or use a secure password generator. Leave allow_local_http false. Remote databases require a trusted MySQL CA file on the server. Never commit this config or share tokens.
+4. Open your HTTPS domain or `/install.php`. The installer checks database connectivity, accepts the setup token, collects the first society and administrator details, creates tables and locks installation. If interrupted before records are committed, retry with the same empty database; if data exists, setup refuses takeover.
+5. Sign in. Clear the setup token in the private config after successful installation. Keep the database and secure configuration backed up.
+6. Open **Administration** as platform administrator to add a society and grant membership to existing/new users. For a new account, communicate its password securely; password reset/invitation workflow is a future feature.
 
-## Local setup
-Requirements: Python 3.12+, Node 22+, npm, PostgreSQL 16+ (or use SQLite for local smoke tests only).
+For local development only, set allow_local_http=true and run `php -S 127.0.0.1:8080 -t public`. Never expose the development server.
 
-```sh
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.lock
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
-```
+## What is implemented
+Installer authorization and CSRF, MySQL transaction + advisory lock, email/password hashing, database-backed login attempt throttling, HTTP-only sessions, society membership/role isolation, platform administration for society creation and membership grants, responsive Bootstrap styles and enhanced jQuery setup flow. Native PHP/MySQL CI uses a disposable database, no Docker.
 
-Development settings default to SQLite when POSTGRES_DB is unset. For PostgreSQL, create a database/user and export POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_HOST and POSTGRES_PORT. The root .env.example is the Docker template, not a development settings file. Never commit credentials. Django does not automatically load .env. For browser first-run setup instead of createsuperuser, set CHS_SETUP_TOKEN to a private random value of at least 32 characters, apply migrations and start the app.
+## Scope and safety
+This replaces the previous technical foundation, not all nine operational modules. Full resident/property/billing/complaints/notices/visitors/facilities/staff/reports, complete role policies, account recovery/MFA, role revocation management, audit logs, privacy review, backups/upgrades UI and production safeguards remain follow-ups. Do not use real resident or payment data before security review. The SRS features remain the target, but its earlier React/Python architecture is superseded; no automatic data migration from old PostgreSQL or SQLite environments. Back up any actual legacy data before replacing an installation.
 
-In another terminal:
-```sh
-cd frontend
-npm ci
-npm run dev
-```
-Open http://localhost:5173. Vite proxies /api to Django at 127.0.0.1:8000. In /admin/ on Django, use a local superuser to create a society and active membership and assign roles. Only active members can read that society through the API. Admin is a trusted platform bootstrap tool; restrict it in production.
-
-## Checks
-```sh
-cd backend
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py test
-# in frontend:
-npm run build
-```
-
-## Environments
-Development settings are the local default. For staging/production use config.settings.production with mandatory secret, allowed hosts and PostgreSQL credentials, HTTPS and same-origin routing for /api and frontend assets. Do not expose Django's development server publicly. Deployment, MFA, throttling and monitoring are not configured by this initial increment.
-
-See docs/architecture.md for boundaries, routes and next steps. Do not use real resident or payment information until security and privacy review.
+See [architecture](docs/architecture.md) and vendor licenses under docs/licenses/.

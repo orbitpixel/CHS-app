@@ -1,0 +1,46 @@
+name: PHP MySQL CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql
+          coverage: none
+      - name: PHP syntax and unit tests
+        run: |
+          find app config public tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+          php tests/unit.php
+          node --check public/assets/app.js
+      - name: Set up native MySQL (no Docker)
+        run: |
+          if ! command -v mysql >/dev/null; then sudo apt-get update; sudo apt-get install -y mysql-server; fi
+          sudo systemctl start mysql
+          SQL="CREATE DATABASE chs_ci CHARACTER SET utf8mb4; CREATE USER 'chs_ci'@'localhost' IDENTIFIED BY 'ci-only-password'; GRANT ALL PRIVILEGES ON chs_ci.* TO 'chs_ci'@'localhost';"
+          if sudo mysql -e "SELECT 1" >/dev/null 2>&1; then sudo mysql -e "$SQL"; else mysql -uroot -proot -e "$SQL"; fi
+      - name: Run HTTP install and tenant tests
+        run: |
+          cat > config/config.local.php <<'PHP'
+          <?php return [
+            'db_host'=>'localhost','db_port'=>3306,'db_name'=>'chs_ci','db_user'=>'chs_ci','db_password'=>'ci-only-password',
+            'app_key'=>'ci-only-app-key-12345678901234567890','setup_token'=>'ci-only-setup-token-12345678901234567890',
+            'allow_local_http'=>true,'db_ssl_ca'=>'',
+          ];
+          PHP
+          php -S 127.0.0.1:8099 -t public > /tmp/chs-php-server.log 2>&1 &
+          trap 'rm -f config/config.local.php' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8099/install.php >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 tests/smoke.py
+      - if: failure()
+        run: cat /tmp/chs-php-server.log || true

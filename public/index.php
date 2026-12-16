@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../app/bootstrap.php';
+require APP_ROOT.'/app/schema.php';
+require APP_ROOT.'/app/auth.php';
+require APP_ROOT.'/app/layout.php';
+[$config,$db] = boot();
+try { if (!installation_locked($db)) redirect_to('install.php'); $brand=application_name($db); $user=current_user($db); }
+catch(Throwable $e) { fail_page('Application database unavailable. Contact your server administrator.'); }
+$errors=[]; $email='';
+if ($_SERVER['REQUEST_METHOD']==='POST') {
+    verify_csrf();
+    if ($user) redirect_to('index.php');
+    $email=trim(post_string('email')); $password=post_string('password');
+    try {
+        if (!claim_login_attempt($db,$config)) { http_response_code(429); $errors[]='Too many sign-in attempts. Try again in 15 minutes.'; }
+        elseif (strlen($email)>254 || !filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($password)>72 || str_contains($password,"\0") || !($signed=authenticate($db,$email,$password))) { http_response_code(401); $errors[]='Invalid email or password.'; }
+        else { start_login($signed); redirect_to('index.php'); }
+    } catch (Throwable $e) { fail_page('Sign-in unavailable. Please try again later.'); }
+}
+page_header($user?'Dashboard':'Sign in',$brand,$user);
+$notice=take_flash();
+if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
+if (!$user): ?>
+<div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5"><h1 class="h2 fw-bold">Sign in</h1><p class="text-secondary mb-4">Access your housing society workspace.</p>
+<?php alert_list($errors); ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=esc(csrf())?>">
+<div class="mb-3"><label class="form-label" for="email">Email address</label><input class="form-control" type="email" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
+<div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" type="password" name="password" id="password" required autocomplete="current-password" maxlength="72"></div>
+<button class="btn btn-primary w-100">Sign in</button></form></section></div>
+<?php else:
+    try { $list=memberships($db,(int)$user['id']); } catch(Throwable $e) { fail_page('Societies are unavailable.'); }
+    $selected=isset($_SESSION['society_id']) ? authorized_society($list,(int)$_SESSION['society_id']) : null;
+    if (!$selected && count($list)===1) $selected=$list[0];
+    if (!$selected) unset($_SESSION['society_id']);
+?>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4"><div><p class="text-secondary mb-1"><?=esc($user['email'])?></p><h1 class="h2 fw-bold">Your societies</h1></div><span class="badge text-bg-light border"><?=esc(count($list))?> active <?=count($list)===1?'membership':'memberships'?></span></div>
+<?php if (!$list): ?><div class="card panel p-4"><h2 class="h5">No active memberships</h2><p class="text-secondary mb-0">Ask your society administrator to activate your membership.</p></div><?php else: ?>
+<div class="row g-3"><?php foreach($list as $s): ?><div class="col-md-6 col-lg-4"><form method="post" action="select-society.php" class="h-100"><input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($s['id'])?>"><button class="card panel society-card text-start h-100 w-100 p-4 <?= $selected && $selected['id']===$s['id']?'active-society':'' ?>"><span class="h5 fw-bold"><?=esc($s['name'])?></span><span class="text-secondary small"><?=esc(str_replace(['_',','],[' ', ', '],$s['roles']??'Member'))?></span><span class="mt-3 text-primary fw-semibold">Open society &rsaquo;</span></button></form></div><?php endforeach ?></div>
+<?php if ($selected): ?><section class="card panel p-4 mt-4"><h2 class="h4 fw-bold"><?=esc($selected['name'])?></h2><p class="text-secondary mb-2"><?=esc($selected['timezone'])?> &middot; <?=esc($selected['currency'])?></p><p class="mb-0">Your membership is active. Society operations will be introduced in the next development phase.</p></section><?php endif; endif; endif; page_footer();
