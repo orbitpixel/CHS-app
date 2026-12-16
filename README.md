@@ -36,5 +36,14 @@ Local D1 is separate from production. Initial schema is in `migrations/0001_init
 
 - HTTPS, same-origin POSTs, CSRF checks, opaque hashed D1 sessions, tenant membership and role checks, IP-based sign-in rate limiting.
 - Passwords use salted HMAC-peppered PBKDF2-SHA256 (100,000 iterations). Review KDF and MFA before production. Free Workers CPU budgets may be insufficient for password operations; check actual CPU metrics.
-- Login and platform account/society administration are implemented. Resident, property, billing, complaint, notice board, visitor, facility, staff and financial modules remain to be implemented.
+- Login, platform account/society administration, visitor management and staff directory are implemented. Resident, property, billing, complaint, notice board, facility and financial modules remain to be implemented.
 - No PHP/MySQL data migration. Bundled Bootstrap and jQuery licenses are in docs/licenses.
+
+## Visitors and staff
+
+Navigate to a selected society on your dashboard. Society administrators can use both modules; security-role members can register visitors and check them out. Residents, maintenance-role members and other roles have no access to these operational records. Platform administrators must also have an appropriate active society membership.
+
+- **Visitors:** name, optional phone, flat/destination (free text until the property module exists), purpose, arrival and departure times, search and status filters. Arrival/departure times use the society time zone for display. Checkout is one-time; historical records remain available.
+- **Staff:** names, optional contact, security/maintenance department, optional shift, editing, deactivation/reactivation, search and status filters. Directory entries do not automatically create login accounts; use platform Administration to grant credentials and memberships.
+- The additive D1 migration `0002_visitor_staff.sql` initializes the two new tables on the first authorized module access. It does not drop or change existing records. It may also be applied using the normal D1 migrations command. All reads/writes are society-scoped; changing societies invalidates old mutation forms.
+- Visitor contact information is optional; access is restricted to authorized staff and administrators. No government ID or photos are collected. Establish an appropriate record retention/deletion policy before using with real residents and visitors; automated retention is not yet implemented.
