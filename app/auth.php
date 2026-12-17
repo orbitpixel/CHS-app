@@ -79,3 +79,7 @@ function can_access(?array $society,string $page): bool {
     $roles=array_map('trim',explode(',',(string)($society['roles']??'')));
     return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors'],true)) || ($page==='visitors' && in_array('security',$roles,true));
 }
+
+function security_only(?array $society): bool {
+    return can_access($society,'visitors')&&!can_access($society,'staff');
+}

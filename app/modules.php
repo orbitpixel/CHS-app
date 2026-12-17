@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/visitor-photo.php';
 function sql(PDO $db,string $query,array $params=[]): PDOStatement {
     $s=$db->prepare($query); $s->execute($params); return $s;
 }
@@ -34,6 +35,9 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             $unit=post_string('unit_id')!==''?id_field('unit_id'):null;
             $destination=clean_field('destination',100,$unit===null);
             if($unit!==null&&$destination!=='')throw new DomainException('Choose a property or enter another destination, not both.');
+            $timezone=sql($db,'SELECT timezone FROM chs_societies WHERE id=?',[$sid])->fetchColumn();
+            if(!$timezone)throw new DomainException('Society unavailable.');
+            $photo=visitor_photo($_FILES['visitor_photo']??[],$ts,(string)$timezone);
             $db->beginTransaction();
             if($unit!==null){
                 $row=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE id=? AND society_id=? AND status='active' FOR UPDATE",[$unit,$sid])->fetch();
@@ -42,6 +46,7 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             }
             sql($db,'INSERT INTO chs_visits(society_id,visitor_name,phone,destination,purpose,checked_in_at,checked_in_by) VALUES(?,?,?,?,?,?,?)',[$sid,$name,$phone,$destination,$purpose,$ts,$uid]);
             $vid=$db->lastInsertId();
+            save_visitor_photo($db,(int)$vid,$sid,$photo);
             if($unit!==null)sql($db,'INSERT INTO chs_visit_units(visit_id,society_id,unit_id) VALUES(?,?,?)',[$vid,$sid,$unit]);
             $db->commit();
         }elseif($action==='check_out'){
@@ -114,7 +119,8 @@ function listing(PDO $db,string $module,int $sid): array {
     [$table,$fields,$order,$filters]=$config[$module];
     $occupied="EXISTS(SELECT 1 FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.lives_here=1)";
     $columns='t.*';
-    if($module==='properties'){
+    if($module==='visitors')$columns.=', EXISTS(SELECT 1 FROM chs_visit_photos p WHERE p.visit_id=t.id AND p.society_id=t.society_id) AS has_photo';
+    elseif($module==='properties'){
         $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
         $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
     }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email, (SELECT n.username FROM chs_staff_usernames n WHERE n.staff_id=t.id) AS login_username';

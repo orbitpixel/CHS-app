@@ -26,4 +26,6 @@ check(valid_staff_username('guard-2.a'), 'username punctuation accepted');
 check(!valid_staff_username('guard@example.test'), 'email cannot collide with username');
 check(!valid_staff_username('ab'), 'short username rejected');
 check(!valid_staff_username('guard 1'), 'username spaces rejected');
-echo "20 unit checks passed.\n";
+check(security_only(['roles'=>'security']), 'security mobile mode');
+check(!security_only(['roles'=>'security,manager']), 'manager retains desktop mode');
+echo "22 unit checks passed.\n";

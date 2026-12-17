@@ -1,16 +1,29 @@
 """Disposable local MySQL only. Never use real credentials or records."""
-import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request
+import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request, struct, zlib
 base="http://127.0.0.1:8099/"
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 cookies=http.cookiejar.CookieJar()
 opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies),NoRedirect())
-def request(path,data=None,expected=200):
-    req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
+def png_fixture():
+    def chunk(kind,data):return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    w,h=320,240
+    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\x40\x80\xa0"*w)*h))+chunk(b"IEND",b"")
+def request(path,data=None,expected=200,photo=None,raw=False):
+    if photo is None:
+        req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
+    else:
+        boundary="CHSTestBoundary987654321"
+        parts=[]
+        for k,v in data.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="visitor_photo"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n'.encode()+photo+b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        req=urllib.request.Request(base+path,data=b"".join(parts),headers={"Content-Type":"multipart/form-data; boundary="+boundary})
     try: res=opener.open(req,timeout=15)
     except urllib.error.HTTPError as exc: res=exc
     with res:
-        body=res.read().decode()
+        body=res.read(); body=body if raw else body.decode()
         assert res.code==expected,(path,res.code,expected,body[:300])
         return body
 def get_id(body,name="id"):
@@ -21,7 +34,8 @@ def login(email,password):
     request("index.php",dict(csrf=csrf(body),email=email,password=password),303)
     return request("index.php")
 def post(page,action,expected=303,**fields):
-    return request(page+".php",dict(csrf=token,society_id=sid,action=action,**fields),expected)
+    photo=png_fixture() if page=="visitors" and action=="check_in" else None
+    return request(page+".php",dict(csrf=token,society_id=sid,action=action,**fields),expected,photo=photo)
 email="admin@example.test";password="Synthetic-Only!12345"
 initial=request("index.php")
 assert "Sign in" in initial and "Installation token" not in initial
@@ -48,9 +62,14 @@ aid=re.search(r'name="action" value="end_assignment"><input type="hidden" name="
 post("residents","end_assignment",id=aid)
 post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="1")
 assert "A / 101" in request("properties.php?status=occupied")
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="No Photo",unit_id=unit,purpose="guest"),400)
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Invalid Photo",unit_id=unit,purpose="guest"),400,photo=b"not an image")
 post("visitors","check_in",name="Linked Visitor",unit_id=unit,purpose="guest")
 vis=request("visitors.php?status=inside");assert "Linked Visitor" in vis and "A / 101" in vis
 vid=get_id(vis)
+photo_url="visitor-photo.php?id="+vid
+assert request(photo_url,raw=True).startswith(b"\xff\xd8")
+assert "No Photo" not in vis and "Invalid Photo" not in vis
 post("visitors","check_out",id=vid)
 post("visitors","check_out",409,id=vid)
 post("properties","edit",id=unit,wing="B",flat_number="101",unit_type="flat")
@@ -69,7 +88,8 @@ request("admin.php",dict(csrf=token,action="grant_membership",email=email,passwo
 request("select-society.php",dict(csrf=token,society_id=other),303)
 assert "Maintenance Officer" not in request("staff.php")
 request("properties.php?edit="+unit,expected=404)
-request("visitors.php",dict(csrf=token,society_id=other,action="check_in",unit_id=unit,name="Foreign",purpose="guest"),400)
+request("visitors.php",dict(csrf=token,society_id=other,action="check_in",unit_id=unit,name="Foreign",purpose="guest"),400,photo=png_fixture())
+request(photo_url,expected=404)
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",destination="Gate",name="Stale",purpose="guest"),409)
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # An administrator can create credentials against an existing security staff record.
@@ -104,12 +124,18 @@ opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cooki
 dash=login("SECURITY01","Synthetic-Guard!123")
 assert "Visitor Management" in dash and "Staff Management" not in dash
 request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403)
-assert "B / 101" in request("visitors.php")
+mobile=request("visitors.php")
+assert "B / 101" in mobile and 'class="security-mobile"' in mobile and 'capture="environment"' in mobile and "visitor-card" in mobile
+assert request(photo_url,raw=True).startswith(b"\xff\xd8")
+token=csrf(mobile)
+post("visitors","check_in",name="Mobile Check-in",unit_id=unit,purpose="guest")
+assert "Mobile Check-in" in request("visitors.php")
 guard_opener=opener
 opener=manager_opener;token=manager_token
 post("staff","status",id=staff,record_status="inactive")
 opener=guard_opener
 request("visitors.php",expected=403)
+request(photo_url,expected=403)
 request("index.php",dict(csrf=csrf(request("index.php")),email="security01",password="Synthetic-Guard!123"),401)
 opener=manager_opener
 post("staff","status",id=staff,record_status="active")
@@ -123,4 +149,4 @@ dash=login("resident@example.test","Synthetic-Resident!123")
 request("admin.php",expected=403);request("visitors.php",expected=403);request("properties.php",expected=403)
 request("logout.php",dict(csrf=csrf(dash)),303)
 assert "Sign in" in request("index.php")
-print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, reset, deactivation, CSRF.")
+print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, mobile photo capture, private photo access, reset, deactivation, CSRF.")

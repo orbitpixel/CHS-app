@@ -27,6 +27,6 @@ try{
     }
 }catch(Throwable $e){error_log('CHS module query failed');fail_page('Module temporarily unavailable.');}
 $labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management'];
-page_header($labels[$module],application_name($db),$user);
+page_header($labels[$module],application_name($db),$user,security_only($society));
 render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter);
 page_footer();

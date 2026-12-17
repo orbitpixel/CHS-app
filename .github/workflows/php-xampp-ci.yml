@@ -15,7 +15,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo_mysql
+          extensions: pdo_mysql, gd, exif
           coverage: none
       - name: PHP syntax and unit tests
         run: |
@@ -39,8 +39,8 @@ jobs:
           PHP
           # Simulate an earlier installed schema before the HTTP upgrade.
           php -r 'require "app/bootstrap.php"; require "app/schema.php"; create_schema(db(app_config()));'
-          MYSQL_PWD=ci-only-password mysql -uchs_ci chs_ci -e "DROP TABLE chs_staff_usernames; DROP TABLE chs_staff_accounts; ALTER TABLE chs_membership_roles MODIFY role ENUM('society_admin','treasurer','committee','resident','security','maintenance') NOT NULL;"
-          php -S 127.0.0.1:8099 -t public > /tmp/chs-php-server.log 2>&1 &
+          MYSQL_PWD=ci-only-password mysql -uchs_ci chs_ci -e "DROP TABLE chs_visit_photos; DROP TABLE chs_staff_usernames; DROP TABLE chs_staff_accounts; ALTER TABLE chs_membership_roles MODIFY role ENUM('society_admin','treasurer','committee','resident','security','maintenance') NOT NULL;"
+          php -d upload_max_filesize=8M -d post_max_size=12M -S 127.0.0.1:8099 -t public > /tmp/chs-php-server.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; rm -f config/config.local.php' EXIT
           for i in $(seq 1 30); do
@@ -48,5 +48,6 @@ jobs:
             sleep 1
           done
           python3 tests/smoke.py
+          php tests/visitor-photos.php
       - if: failure()
         run: cat /tmp/chs-php-server.log || true

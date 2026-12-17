@@ -37,6 +37,16 @@ DB tables are created via PDO/InnoDB using idempotent DDL. Existing local data i
 - A platform administrator can create a manager in Administration → Grant society membership → Manager. Managers can access Staff and Visitor Management only; they cannot grant memberships or access private resident/property modules.
 - Existing records are preserved: the staff-account and username tables and manager role are added automatically. Existing unlinked user accounts are not automatically linked; use a unique email for each new security login.
 
+## Mobile security desk and visitor photos
+
+Security-only users with one society land directly on Visitor Management. The security workspace uses a compact single-column mobile layout and card-based log. Admins and managers retain the regular layout.
+
+All new check-ins require a visitor photo (camera capture on supported phones, or file selection). Supported input: JPEG, PNG or WebP, up to 8 MB and 16 megapixels. PHP GD resizes and re-encodes the photo to JPEG, adds a visible server-generated check-in timestamp in the society's time zone, and strips image metadata. The JPEG, exact Unix check-in timestamp, time zone and watermark text are stored together in the database in the check-in transaction. The timestamp is the server registration time, not a verified camera shutter time. Existing visitor records remain available with no photo. Photo access requires an authorized society visitor-management session.
+
+For XAMPP, open PHP's php.ini (from the XAMPP Apache Config menu), enable the gd extension (remove the leading semicolon from extension=gd if necessary), optionally enable exif for phone orientation, set upload_max_filesize=8M and post_max_size=12M, and restart Apache. PHP memory_limit of 128M or higher is recommended. Keep the computer's date/time synchronized. Phone camera use depends on the device/browser; a camera picker or file picker may be presented. For physical phones accessing the server over Wi-Fi, configure trusted HTTPS and authenticated access; localhost HTTP is allowed only on the host itself. Do not expose a development XAMPP installation to the Internet.
+
+Inform visitors before capture, limit photo access to authorized staff, and define an appropriate local retention policy. Automated photo deletion/retention is not included.
+
 ## Tests
 
 GitHub PHP CI performs syntax checks, unit checks and a disposable native MySQL integration test. MariaDB on the XAMPP installation must also be validated. To test locally, use a separate disposable database, never real society records.

@@ -30,19 +30,25 @@ function pager(string $path,int $num,bool $more,array $query=[],string $key='pag
  return '<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Pagination"><span class="small text-secondary">Page '.$num.'</span><div class="d-flex gap-2">'.($num>1?link_button($link($num-1),'Previous'):'').($more?link_button($link($num+1),'Next'):'').'</div></nav>';
 }
 function render_module(string $module,array $labels,array $society,array $d,array $errors,array $units,array $profiles,array $assignments,int $assignPage,bool $assignMore,string $residentFilter):void{
- $path=$module.'.php';$sid=(int)$society['id'];$r=$d['edit']?:[];$editing=!!$r;
+ $path=$module.'.php';$sid=(int)$society['id'];$r=$d['edit']?:[];$editing=!!$r;$mobile=$module==='visitors'&&security_only($society);
  echo '<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Society navigation">'.link_button('index.php','← Dashboard','btn-outline-secondary');
  foreach($labels as $route=>$label)if(can_access($society,$route))echo link_button($route.'.php',$label,$route===$module?'btn-primary':'btn-outline-primary');
  echo '</nav><div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p class="text-secondary mb-1">'.esc($society['name']).'</p><h1 class="h2 fw-bold">'.esc($labels[$module]).'</h1></div><div class="panel px-4 py-3"><span class="text-secondary small d-block">'.($module==='visitors'?'On premises':'Active records').'</span><strong class="fs-3">'.esc($d['total']).'</strong></div></div>';
  alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
  $unitOptions=[''=>'Other destination'];foreach($units as $u)$unitOptions[$u['id']]=unit_label($u);
- $form='';$rows='';$headers=[];
+ $form='';$rows='';$headers=[];$cards='';
  if($module==='visitors'){
-    $form='<h2 class="h5 fw-bold">Register visitor</h2><form method="post" action="'.$path.'">'.tokens($sid,'check_in').'<div class="row g-2">'.col(field('name','Visitor name')).col(field('phone','Phone (optional)','',32,false,'tel')).col(choose('unit_id','Property (optional)',$unitOptions,'',false)).col(field('destination','Other destination','',100,false)).col(choose('purpose','Purpose',choices(['guest','delivery','service','other']),'guest')).'</div>'.submit_button('Check in').'</form>';
-    $headers=['Visitor','Phone','Destination','Purpose','Check-in','Check-out','Status','Action'];
+    $form='<h2 class="h5 fw-bold">Register visitor</h2><form method="post" enctype="multipart/form-data" action="'.$path.'">'.tokens($sid,'check_in').'<div class="row g-2">'.col(field('name','Visitor name')).col(field('phone','Phone (optional)','',32,false,'tel')).col(choose('unit_id','Property (optional)',$unitOptions,'',false)).col(field('destination','Other destination','',100,false)).col(choose('purpose','Purpose',choices(['guest','delivery','service','other']),'guest')).'</div><div class="visitor-capture mb-3"><label for="visitor_photo" class="form-label">Visitor photo</label><input id="visitor_photo" class="form-control" type="file" name="visitor_photo" accept="image/jpeg,image/png,image/webp" capture="environment" required aria-describedby="photo-help"><p id="photo-help" class="form-text">With the visitor’s knowledge, take a photo or select an image (JPEG, PNG, WebP; up to 8 MB). The server adds the check-in date and time.</p><img id="visitor-photo-preview" class="visitor-preview" alt="Selected visitor photo preview" hidden></div>'.submit_button('Check in','btn-primary checkin-submit').'</form>';
+    $headers=['Visitor','Phone','Destination','Purpose','Photo','Check-in','Check-out','Status','Action'];
     foreach($d['rows'] as $x){
         $open=$x['checked_out_at']===null;
-        $rows.='<tr>'.cell($x['visitor_name']).cell($x['phone']).cell($x['destination']).cell(ucfirst($x['purpose'])).cell(time_label((int)$x['checked_in_at'],$society['timezone'])).cell(time_label($open?null:(int)$x['checked_out_at'],$society['timezone'])).'<td>'.badge_html($open?'On premises':'Checked out',$open).'</td><td>'.($open?'<form method="post">'.tokens($sid,'check_out',$x['id']).submit_button('Check out','btn-outline-primary btn-sm').'</form>':'—').'</td></tr>';
+        $photoUrl='visitor-photo.php?id='.(int)$x['id'];
+        $photo=$x['has_photo']?'<a href="'.esc($photoUrl).'" class="visitor-photo-link" target="_blank" rel="noopener"><img loading="lazy" src="'.esc($photoUrl).'" class="visitor-thumb" alt="Visitor check-in photo"><span>View photo</span></a>':'<span class="text-secondary">No photo</span>';
+        $action=$open?'<form method="post">'.tokens($sid,'check_out',$x['id']).submit_button('Check out','btn-outline-primary btn-sm').'</form>':'';
+        if($mobile){
+            $cards.='<article class="visitor-card"><div class="visitor-card-top"><div class="visitor-card-info"><h3 class="h6 fw-bold mb-1">'.esc($x['visitor_name']).'</h3><p class="mb-1">'.esc($x['destination']).' · '.esc(ucfirst($x['purpose'])).'</p><p class="small text-secondary mb-0">'.esc($x['phone']?:'No phone recorded').'</p></div>'.($x['has_photo']?$photo:'').'</div><div class="visitor-card-times"><div><span>Check-in</span><strong>'.esc(time_label((int)$x['checked_in_at'],$society['timezone'])).'</strong></div><div><span>Check-out</span><strong>'.esc(time_label($open?null:(int)$x['checked_out_at'],$society['timezone'])).'</strong></div></div><div class="visitor-card-bottom">'.badge_html($open?'On premises':'Checked out',$open).$action.'</div></article>';
+        }
+        $rows.='<tr>'.cell($x['visitor_name']).cell($x['phone']).cell($x['destination']).cell(ucfirst($x['purpose'])).'<td>'.$photo.'</td>'.cell(time_label((int)$x['checked_in_at'],$society['timezone'])).cell(time_label($open?null:(int)$x['checked_out_at'],$society['timezone'])).'<td>'.badge_html($open?'On premises':'Checked out',$open).'</td><td>'.($open?'<form method="post">'.tokens($sid,'check_out',$x['id']).submit_button('Check out','btn-outline-primary btn-sm').'</form>':'—').'</td></tr>';
     }
  }else{
     $noun=['staff'=>'staff member','properties'=>'property','residents'=>'resident'][$module];
@@ -69,7 +75,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
  }
  echo panel_html($form);
  $statusLabels=choices($d['filters']);if($module==='visitors'){$statusLabels['inside']='On premises';$statusLabels['departed']='Checked out';}
- echo panel_html('<h2 class="h5 fw-bold">'.($module==='visitors'?'Visitor log':'Directory').'</h2><form method="get" action="'.$path.'" class="row g-2 align-items-end"><div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.table_html($headers,$rows).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]));
+ echo panel_html('<h2 class="h5 fw-bold">'.($module==='visitors'?'Visitor log':'Directory').'</h2><form method="get" action="'.$path.'" class="row g-2 align-items-end"><div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.($mobile?($cards!==''?'<div class="visitor-card-list">'.$cards.'</div>':'<p class="text-secondary">No matching records.</p>'):table_html($headers,$rows)).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]));
  if($module==='residents'){
     $residentOptions=[''=>'Select resident'];foreach($profiles as $p)$residentOptions[$p['id']]=$p['name'];
     $unitOptions['']='Select property';

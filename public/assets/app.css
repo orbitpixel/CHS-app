@@ -8,3 +8,29 @@ main{flex:1}.topbar{background:#fff;border-bottom:1px solid #dbe4e7}.brand{displ
 [hidden]{display:none!important}
 .module-link{color:#125a5b;transition:border-color .15s,box-shadow .15s}.module-link:hover{border-color:#087f80;box-shadow:0 0 0 3px #d5efed}.table td,.table th{vertical-align:middle}.table th{white-space:nowrap}.table td{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.module-link{transition:none}}
+
+/* Security desk: a compact, touch-first workspace on desktops and phones. */
+.security-mobile .container{max-width:560px}
+.security-mobile main{padding-top:1.25rem!important;padding-bottom:1.25rem!important}
+.security-mobile .topbar .container{gap:.75rem}
+.security-mobile .brand{min-width:0;overflow-wrap:anywhere}
+.security-mobile .brand-mark{flex-shrink:0}
+.security-mobile .panel{padding:1rem!important;border-radius:.85rem}
+.security-mobile .row>[class*="col-"]{width:100%}
+.security-mobile .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.security-mobile .checkin-submit{width:100%;font-size:1.05rem;margin-top:.25rem}
+.security-mobile .module-link{min-height:56px}
+.security-mobile .form-control,.security-mobile .form-select{font-size:16px;min-height:48px}
+.security-mobile .h2{font-size:1.55rem}
+.visitor-capture{padding:1rem;border:1px dashed #a8bbbe;border-radius:.75rem;background:#f5faf9}
+.visitor-preview{display:block;max-width:100%;max-height:280px;object-fit:contain;margin-top:.75rem;border-radius:.55rem}
+.visitor-photo-link{display:inline-flex;flex-direction:column;gap:.25rem;align-items:center;font-size:.75rem;white-space:nowrap}
+.visitor-thumb{width:76px;height:76px;object-fit:cover;border-radius:.55rem;border:1px solid #dbe4e7}
+.visitor-card-list{display:grid;gap:.75rem}
+.visitor-card{padding:.85rem;border:1px solid #dbe4e7;border-radius:.75rem;background:#fff}
+.visitor-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem}
+.visitor-card-info{min-width:0;overflow-wrap:anywhere}
+.visitor-card-times{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:.8rem 0}
+.visitor-card-times span,.visitor-card-times strong{display:block;font-size:.8rem}
+.visitor-card-times span{color:#52636e}.visitor-card-times strong{font-weight:600}
+.visitor-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-top:1px solid #e5ecef;padding-top:.65rem}

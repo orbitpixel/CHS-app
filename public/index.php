@@ -24,11 +24,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $valid=strlen($email)<=254 && (filter_var($email,FILTER_VALIDATE_EMAIL) || valid_staff_username($email)) && strlen($password)>=12 && strlen($password)<=72 && !str_contains($password,"\0");
             $signed=$valid?authenticate($db,$email,$password):null;
             if (!$signed) { http_response_code(401); $errors[]='Invalid email, username or password.'; }
-            else { start_login($signed); redirect_to('index.php'); }
+            else { $members=memberships($db,(int)$signed['id']);start_login($signed);redirect_to(count($members)===1&&security_only($members[0])?'visitors.php':'index.php'); }
         }
     } catch (Throwable $e) { fail_page('Sign-in unavailable. Please try again later.'); }
 }
-page_header($user?'Dashboard':'Sign in',$brand,$user);
+$dashboardSociety=$user?selected_society($db,$user):null;
+page_header($user?'Dashboard':'Sign in',$brand,$user,security_only($dashboardSociety));
 $notice=take_flash();
 if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if (!$user): ?>
