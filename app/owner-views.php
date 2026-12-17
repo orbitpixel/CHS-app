@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-function owner_form_tokens(int $owner,string $action,?int $id=null):string {
-    return hidden_field('csrf',csrf()).hidden_field('owner_id',$owner).hidden_field('action',$action).($id===null?'':hidden_field('id',$id));
+function owner_form_tokens(int $owner,string $action,?int $id=null,?int $managerSociety=null):string {
+    return hidden_field('csrf',csrf()).($managerSociety!==null?hidden_field('society_id',$managerSociety):'').hidden_field('owner_id',$owner).hidden_field('action',$action).($id===null?'':hidden_field('id',$id));
 }
 function tenant_fields(array $t=[]):string {
     $html='<div class="row g-2">'.col(field('name','Tenant name',$t['name']??'')).col(field('phone','Phone',$t['phone']??'',32,true,'tel')).col(field('email','Email (optional)',$t['email']??'',254,false,'email')).col(field('start_date','Tenancy start date',$t['start_date']??'',10,true,'date')).col(field('end_date','Tenancy end date (optional)',$t['end_date']??'',10,false,'date')).'</div>';
@@ -16,22 +16,23 @@ function tenant_docs_html(array $documents,int $tenant):string {
     }
     return $html!==''?'<ul class="mb-3">'.$html.'</ul>':'<p class="text-secondary small">No documents uploaded.</p>';
 }
-function render_owner_family(array $o,array $data,bool $edit):void {
-    $id=(int)$o['id'];$rows='';
-    foreach($data['family'] as $f)$rows.='<tr>'.cell($f['name']).cell($f['relationship']).($edit?'<td><form method="post" action="owner.php?view=family">'.owner_form_tokens($id,'remove_family',(int)$f['id']).submit_button('Remove','btn-outline-danger btn-sm').'</form></td>':'').'</tr>';
+function render_owner_family(array $o,array $data,bool $edit,?int $managerSociety=null):void {
+    $id=(int)$o['id'];$rows='';$path=$managerSociety===null?'owner.php?view=family':'flat-owners.php?id='.$id;
+    foreach($data['family'] as $f)$rows.='<tr>'.cell($f['name']).cell($f['relationship']).($edit?'<td><form method="post" action="'.esc($path).'">'.owner_form_tokens($id,'remove_family',(int)$f['id'],$managerSociety).submit_button('Remove','btn-outline-danger btn-sm').'</form></td>':'').'</tr>';
     echo panel_html('<h2 class="h5 fw-bold">Family members</h2>'.table_html($edit?['Name','Relationship','Action']:['Name','Relationship'],$rows));
-    if($edit)echo panel_html('<h2 class="h5 fw-bold">Add family member</h2><form method="post" action="owner.php?view=family">'.owner_form_tokens($id,'add_family').'<div class="row g-2">'.col(field('name','Full name')).col(field('relationship','Relationship','',60)).'</div>'.submit_button('Add member').'</form>');
+    if($edit)echo panel_html('<h2 class="h5 fw-bold">Add family member</h2><form method="post" action="'.esc($path).'">'.owner_form_tokens($id,'add_family',null,$managerSociety).'<div class="row g-2">'.col(field('name','Full name')).col(field('relationship','Relationship','',60)).'</div>'.submit_button('Add member').'</form>');
 }
-function render_owner_vehicles(array $o,bool $edit):void {
-    $html='<h2 class="h5 fw-bold">Vehicles</h2>';
-    if($edit)$html.='<form method="post" action="owner.php?view=vehicles">'.owner_form_tokens((int)$o['id'],'vehicles').'<div class="row g-2">'.col(field('bike_count','Number of bikes',$o['bike_count'],3,true,'number','min="0" max="999" step="1"')).col(field('car_count','Number of cars',$o['car_count'],3,true,'number','min="0" max="999" step="1"')).'</div>'.submit_button('Save vehicle counts').'</form>';
+function render_owner_vehicles(array $o,bool $edit,?int $managerSociety=null):void {
+    $html='<h2 class="h5 fw-bold">Vehicles</h2>';$path=$managerSociety===null?'owner.php?view=vehicles':'flat-owners.php?id='.(int)$o['id'];
+    if($managerSociety!==null&&$edit)$html.='<p>Bikes: <strong>'.esc($o['bike_count']).'</strong> &middot; Cars: <strong>'.esc($o['car_count']).'</strong></p>';
+    if($edit)$html.='<form method="post" action="'.esc($path).'">'.owner_form_tokens((int)$o['id'],'vehicles',null,$managerSociety).'<div class="row g-2">'.col(field('bike_count','Number of bikes',$o['bike_count'],3,true,'number','min="0" max="999" step="1"')).col(field('car_count','Number of cars',$o['car_count'],3,true,'number','min="0" max="999" step="1"')).'</div>'.submit_button('Save vehicle counts').'</form>';
     else $html.='<p>Bikes: <strong>'.esc($o['bike_count']).'</strong> &middot; Cars: <strong>'.esc($o['car_count']).'</strong></p>';
     echo panel_html($html);
 }
-function render_owner_tenants(array $o,array $data,bool $edit):void {
-    $owner=(int)$o['id'];
+function render_owner_tenants(array $o,array $data,bool $edit,?int $managerSociety=null):void {
+    $owner=(int)$o['id'];$path=$managerSociety===null?'owner.php?view=tenants':'flat-owners.php?id='.$owner;
     if($edit){
-        echo panel_html('<h2 class="h5 fw-bold">Add tenant</h2><form method="post" enctype="multipart/form-data" action="owner.php?view=tenants">'.owner_form_tokens($owner,'add_tenant').tenant_fields().'<div class="mb-3"><label class="form-label" for="rent_agreement">Rent agreement (optional)</label><input class="form-control" id="rent_agreement" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png"><div class="form-text">PDF, JPEG or PNG, up to 5 MB per document. Upload only documents you are authorised to share with society management.</div></div>'.submit_button('Add tenant').'</form>');
+        echo panel_html('<h2 class="h5 fw-bold">Add tenant</h2><form method="post" enctype="multipart/form-data" action="'.esc($path).'">'.owner_form_tokens($owner,'add_tenant',null,$managerSociety).tenant_fields().'<div class="mb-3"><label class="form-label" for="rent_agreement">Rent agreement (optional)</label><input class="form-control" id="rent_agreement" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png"><div class="form-text">PDF, JPEG or PNG, up to 5 MB per document. Upload only documents you are authorised to share with society management.</div></div>'.submit_button('Add tenant').'</form>');
     }
     echo '<h2 class="h5 fw-bold mb-3">Tenant records</h2>';
     if(!$data['tenants'])echo '<p class="text-secondary">No tenants recorded.</p>';
@@ -39,9 +40,17 @@ function render_owner_tenants(array $o,array $data,bool $edit):void {
         $tid=(int)$t['id'];
         $html='<h3 class="h6 fw-bold">'.esc($t['name']).'</h3><p class="mb-1">'.esc($t['phone']).($t['email']!==''?' · '.esc($t['email']):'').'</p><p class="small text-secondary">Tenancy: '.esc($t['start_date']).' to '.esc($t['end_date']??'Ongoing').'</p><h4 class="h6">Documents</h4>'.tenant_docs_html($data['documents'],$tid);
         if($edit){
-            $html.='<details class="mb-3"><summary class="text-primary mb-2">Edit tenant details</summary><form method="post" action="owner.php?view=tenants">'.owner_form_tokens($owner,'edit_tenant',$tid).tenant_fields($t).submit_button('Save tenant').'</form></details>';
-            $html.='<form method="post" enctype="multipart/form-data" action="owner.php?view=tenants">'.owner_form_tokens($owner,'upload_document',$tid).'<div class="mb-2"><label class="form-label" for="document_type_'.$tid.'">Document type</label><select class="form-select" id="document_type_'.$tid.'" name="document_type"><option value="rent_agreement">Rent agreement</option><option value="other">Other document</option></select></div><div class="mb-2"><label class="form-label" for="document_'.$tid.'">Upload document</label><input id="document_'.$tid.'" name="document" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required></div>'.submit_button('Upload','btn-outline-primary').'</form>';
+            $html.='<details class="mb-3"><summary class="text-primary mb-2">Edit tenant details</summary><form method="post" action="'.esc($path).'">'.owner_form_tokens($owner,'edit_tenant',$tid,$managerSociety).tenant_fields($t).submit_button('Save tenant').'</form></details>';
+            $html.='<form method="post" enctype="multipart/form-data" action="'.esc($path).'">'.owner_form_tokens($owner,'upload_document',$tid,$managerSociety).'<div class="mb-2"><label class="form-label" for="document_type_'.$tid.'">Document type</label><select class="form-select" id="document_type_'.$tid.'" name="document_type"><option value="rent_agreement">Rent agreement</option><option value="other">Other document</option></select></div><div class="mb-2"><label class="form-label" for="document_'.$tid.'">Upload document</label><input id="document_'.$tid.'" name="document" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required></div>'.submit_button('Upload','btn-outline-primary').'</form>';
         }
         echo panel_html($html);
     }
+}
+
+function resident_management_nav(array $society,string $current):string {
+ $links=can_access($society,'residents')?['residents.php'=>'Resident directory']:[];
+ $links+=['flat-owners.php?status=all'=>'Flat owners','tenant-directory.php'=>'Tenants'];
+ $html='<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Resident Management">';
+ foreach($links as $href=>$label)$html.='<a class="btn '.($current===$href?'btn-primary':'btn-outline-primary').'" href="'.esc($href).'"'.($current===$href?' aria-current="page"':'').'>'.esc($label).'</a>';
+ return $html.'</nav>';
 }

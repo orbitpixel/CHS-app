@@ -53,9 +53,10 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     echo '<nav class="security-nav mb-4" aria-label="Security navigation"><a href="visitors.php" class="btn '.($securityView==='register'?'btn-primary':'btn-outline-primary').'"'.($securityView==='register'?' aria-current="page"':'').'>Register visitor</a><a href="visitors.php?view=log" class="btn '.($securityView==='log'?'btn-primary':'btn-outline-primary').'"'.($securityView==='log'?' aria-current="page"':'').'>Today’s visitor log</a></nav>';
  }else{
  echo '<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Society navigation">'.link_button('index.php','← Dashboard','btn-outline-secondary');
- foreach($labels as $route=>$label)if(can_access($society,$route))echo link_button($route.'.php',$label,$route===$module?'btn-primary':'btn-outline-primary');
+ foreach($labels as $route=>$label)if(can_access($society,$route)||($route==='residents'&&can_access($society,'flat-owners')))echo link_button($route.'.php',$label,$route===$module?'btn-primary':'btn-outline-primary');
  echo '</nav><div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p class="text-secondary mb-1">'.esc($society['name']).'</p><h1 class="h2 fw-bold">'.esc($labels[$module]).'</h1></div><div class="panel px-4 py-3"><span class="text-secondary small d-block">'.($module==='visitors'?'On premises':'Active records').'</span><strong class="fs-3">'.esc($d['total']).'</strong></div></div>';
  }
+ if($module==='residents')echo resident_management_nav($society,'residents.php');
  alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
  $form='';$rows='';$headers=[];$cards='';
  if($module==='visitors'){

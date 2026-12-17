@@ -5,9 +5,12 @@ require_once APP_ROOT.'/app/auth.php';
 require_once APP_ROOT.'/app/layout.php';
 require_once APP_ROOT.'/app/modules.php';
 require_once APP_ROOT.'/app/module-views.php';
+require_once APP_ROOT.'/app/owner-views.php';
 [$config,$db]=boot();
 $user=current_user($db); if(!$user)fail_page('Sign in required.',403);
-$society=selected_society($db,$user); if(!can_access($society,$module))fail_page('Access denied. Select an authorized society.',403);
+$society=selected_society($db,$user);
+if($module==='residents'&&!can_access($society,'residents')&&can_access($society,'flat-owners')&&$_SERVER['REQUEST_METHOD']==='GET')redirect_to('flat-owners.php?status=all');
+if(!can_access($society,$module))fail_page('Access denied. Select an authorized society.',403);
 $sid=(int)$society['id'];$errors=[];
 $security=$module==='visitors'&&security_only($society);
 $securityView=$security&&($_GET['view']??null)==='log'?'log':'register';
@@ -29,7 +32,7 @@ try{
         $assignMore=count($assignments)>25;$assignments=array_slice($assignments,0,25);
     }
 }catch(Throwable $e){error_log('CHS module query failed');fail_page('Module temporarily unavailable.');}
-$labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management','flat-owners'=>'Flat Owners'];
+$labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management'];
 $title=$security?($securityView==='log'?"Today's visitor log":'Register visitor'):$labels[$module];
 page_header($title,application_name($db),$user,$security,$security?['html'=>visitor_attention_html($society,$d['attention']),'count'=>count($d['attention'])]:null);
 render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter,$securityView);

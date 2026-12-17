@@ -131,7 +131,8 @@ request("admin.php",dict(csrf=token,action="grant_membership",email="manager@exa
 request("admin.php",dict(csrf=token,action="grant_membership",email="resident@example.test",password="Synthetic-Resident!123",society_id=sid,role="resident"),303)
 request("logout.php",dict(csrf=token),303)
 dash=login("manager@example.test","Synthetic-Manager!123")
-assert "Staff Management" in dash and "Resident Management" not in dash
+assert "Staff Management" in dash and "Resident Management" in dash
+request("residents.php",expected=303,location="flat-owners.php?status=all")
 token=csrf(dash)
 request("admin.php",expected=403)
 request("properties.php",expected=403)
@@ -287,5 +288,60 @@ assert "access has been revoked" in request("owner.php")
 request(docurl,expected=403)
 request("owner.php?view=family",expected=403)
 opener=fresh_session();request(docurl,expected=403)
+# Management-created owner records (no login required), tenants and safe linking.
+subprocess.check_call(["php","tests/owner-registry-migration.php"])
+opener=manager_opener
+listing=request("flat-owners.php?status=all")
+assert "Owner B" in listing and "owner-b@example.test" in listing
+assert request(docurl,raw=True)==pdf
+assert "Tenant directory" in request("tenant-directory.php")
+flat=re.search(r'<option value="(\d+)">A / G01 \(Ground floor\)</option>',listing).group(1)
+managed=dict(csrf=manager_token,society_id=sid,action="create_owner",name="Managed Owner",phone="1234567890",email="managed@example.test",unit_id=flat,bike_count="1",car_count="2",password="",confirm_password="",verified="yes")
+request("flat-owners.php?status=all",managed,303)
+listing=request("flat-owners.php?status=all")
+managed_id=re.search(r'<tr><td>Managed Owner</td>.*?flat-owners.php\?id=(\d+)">View / Review',listing).group(1)
+managed_url="flat-owners.php?id="+managed_id
+assert "Not created" in request(managed_url)
+request("flat-owners.php?status=all",managed,400)
+def manager_owner_post(action,expected=303,**fields):
+    return request(managed_url,dict(csrf=manager_token,society_id=sid,owner_id=managed_id,action=action,**fields),expected)
+manager_owner_post("edit_profile",name="Managed Owner Updated",phone="1234567891",email="managed@example.test")
+manager_owner_post("add_family",name="Managed Family",relationship="Child")
+manager_owner_post("vehicles",bike_count="3",car_count="1")
+tenant_data=dict(csrf=manager_token,society_id=sid,owner_id=managed_id,action="add_tenant",name="Managed Tenant",phone="1234567890",email="",start_date="2026-12-01",end_date="")
+request("tenant-directory.php",tenant_data,303,photo=pdf,photo_field="document")
+assert "Managed Tenant" in request("tenant-directory.php?q=Managed+Tenant")
+detail=request(managed_url)
+assert "Managed Owner Updated" in detail and "Managed Family" in detail and "Bikes: <strong>3</strong>" in detail
+managed_tid=re.search(r'name="action" value="upload_document"><input type="hidden" name="id" value="(\d+)"',detail).group(1)
+manager_owner_post("edit_tenant",id=managed_tid,name="Managed Tenant Updated",phone="1234567892",email="",start_date="2026-12-01",end_date="2027-12-01")
+managed_doc=re.search(r'owner-document.php\?id=(\d+)',request(managed_url)).group(1)
+assert request("owner-document.php?id="+managed_doc,raw=True)==pdf
+# An existing record without login is linked to the verified applicant; data stays intact.
+opener=fresh_session();managed_session=opener
+assert "verification is pending" in signup_owner("managed@example.test","Managed Owner Updated","A","G01")
+opener=manager_opener
+pending_id=re.search(r'flat-owners.php\?id=(\d+)">View / Review',request("flat-owners.php")).group(1)
+request("flat-owners.php?id="+pending_id,dict(csrf=manager_token,society_id=sid,id=pending_id,action="approve",verified="yes"),400)
+request("flat-owners.php?id="+pending_id,dict(csrf=manager_token,society_id=sid,id=pending_id,action="approve",verified="yes",link_existing="yes"),303)
+opener=managed_session
+assert "Managed Family" in request("owner.php?view=family")
+assert "Managed Tenant Updated" in request("owner.php?view=tenants")
+assert request("owner-document.php?id="+managed_doc,raw=True)==pdf
+request("tenant-directory.php",expected=403)
+# Admin can create a login directly; other-society access remains blocked.
+opener=fresh_session();ad=login(email,password);adtoken=csrf(ad)
+request("select-society.php",dict(csrf=adtoken,society_id=other),303)
+request(managed_url,expected=404)
+request("tenant-directory.php",dict(tenant_data,csrf=adtoken,society_id=other),404)
+request("select-society.php",dict(csrf=adtoken,society_id=sid),303)
+assert "Flat owners" in request("residents.php") and "Tenants" in request("residents.php")
+request("flat-owners.php?status=all",dict(managed,csrf=adtoken,name="Admin Created Owner",email="admin-created-owner@example.test",unit_id=unit,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),303)
+assert "Admin Created Owner" in request("flat-owners.php?status=all")
+opener=fresh_session()
+body=request("index.php")
+request("index.php",dict(csrf=csrf(body),email="admin-created-owner@example.test",password="Synthetic-Owner!123"),303,location="owner.php")
+assert "Dashboard" in request("owner.php")
+print("Resident owner and tenant management; no-login migration and linking; management credential creation passed.")
 print("Flat owner signup, approval, data management, private document download and access isolation passed.")
 print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, mobile photo capture, private photo access, reset, deactivation, CSRF.")
