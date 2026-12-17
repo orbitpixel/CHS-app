@@ -24,10 +24,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $valid=strlen($email)<=254 && (filter_var($email,FILTER_VALIDATE_EMAIL) || valid_staff_username($email)) && strlen($password)>=12 && strlen($password)<=72 && !str_contains($password,"\0");
             $signed=$valid?authenticate($db,$email,$password):null;
             if (!$signed) { http_response_code(401); $errors[]='Invalid email, username or password.'; }
-            else { $members=memberships($db,(int)$signed['id']);start_login($signed);redirect_to(count($members)===1&&security_only($members[0])?'visitors.php':'index.php'); }
+            else { $members=memberships($db,(int)$signed['id']);start_login($signed);if(has_owner_profile($db,(int)$signed['id']))redirect_to('owner.php');redirect_to(count($members)===1&&security_only($members[0])?'visitors.php':'index.php'); }
         }
     } catch (Throwable $e) { fail_page('Sign-in unavailable. Please try again later.'); }
 }
+if($user&&has_owner_profile($db,(int)$user['id']))redirect_to('owner.php');
 $dashboardSociety=$user?selected_society($db,$user):null;
 if($user&&security_only($dashboardSociety))redirect_to('visitors.php');
 page_header($user?'Dashboard':'Sign in',$brand,$user,security_only($dashboardSociety));
@@ -39,7 +40,7 @@ if (!$user): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=esc(csrf())?>">
 <div class="mb-3"><label class="form-label" for="email">Email or username</label><input class="form-control" type="text" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
 <div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" type="password" name="password" id="password" required autocomplete="current-password" maxlength="72"></div>
-<button class="btn btn-primary w-100">Sign in</button></form></section></div>
+<button class="btn btn-primary w-100">Sign in</button></form><p class="mt-3 mb-0 text-center"><a href="register-owner.php">Register as a flat owner</a></p></section></div>
 <?php else:
     try { $list=memberships($db,(int)$user['id']); } catch(Throwable $e) { fail_page('Societies are unavailable.'); }
     $selected=isset($_SESSION['society_id']) ? authorized_society($list,(int)$_SESSION['society_id']) : null;
@@ -49,4 +50,4 @@ if (!$user): ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4"><div><p class="text-secondary mb-1"><?=esc($user['email'])?></p><h1 class="h2 fw-bold">Your societies</h1></div><span class="badge text-bg-light border"><?=esc(count($list))?> active <?=count($list)===1?'membership':'memberships'?></span></div>
 <?php if (!$list): ?><div class="card panel p-4"><h2 class="h5">No active memberships</h2><p class="text-secondary mb-0">Ask your society administrator to activate your membership.</p></div><?php else: ?>
 <div class="row g-3"><?php foreach($list as $s): ?><div class="col-md-6 col-lg-4"><form method="post" action="select-society.php" class="h-100"><input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($s['id'])?>"><button class="card panel society-card text-start h-100 w-100 p-4 <?= $selected && $selected['id']===$s['id']?'active-society':'' ?>"><span class="h5 fw-bold"><?=esc($s['name'])?></span><span class="text-secondary small"><?=esc(str_replace(['_',','],[' ', ', '],$s['roles']??'Member'))?></span><span class="mt-3 text-primary fw-semibold">Open society &rsaquo;</span></button></form></div><?php endforeach ?></div>
-<?php if ($selected): ?><section class="card panel p-4 mt-4"><h2 class="h4 fw-bold"><?=esc($selected['name'])?></h2><p class="text-secondary mb-2"><?=esc($selected['timezone'])?> &middot; <?=esc($selected['currency'])?></p><div class="row g-3 mt-2"><?php foreach(['properties'=>'Property Management','residents'=>'Resident Management','visitors'=>'Visitor Management','staff'=>'Staff Management'] as $route=>$label): if(can_access($selected,$route)): ?><div class="col-sm-6"><a class="module-link panel d-block p-3 text-decoration-none fw-bold" href="<?=esc($route)?>.php"><?=esc($label)?></a></div><?php endif; endforeach ?></div></section><?php endif; endif; endif; page_footer();
+<?php if ($selected): ?><section class="card panel p-4 mt-4"><h2 class="h4 fw-bold"><?=esc($selected['name'])?></h2><p class="text-secondary mb-2"><?=esc($selected['timezone'])?> &middot; <?=esc($selected['currency'])?></p><div class="row g-3 mt-2"><?php foreach(['properties'=>'Property Management','residents'=>'Resident Management','visitors'=>'Visitor Management','staff'=>'Staff Management','flat-owners'=>'Flat Owners'] as $route=>$label): if(can_access($selected,$route)): ?><div class="col-sm-6"><a class="module-link panel d-block p-3 text-decoration-none fw-bold" href="<?=esc($route)?>.php"><?=esc($label)?></a></div><?php endif; endforeach ?></div></section><?php endif; endif; endif; page_footer();

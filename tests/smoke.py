@@ -204,4 +204,88 @@ dash=login("resident@example.test","Synthetic-Resident!123")
 request("admin.php",expected=403);request("visitors.php",expected=403);request("properties.php",expected=403)
 request("logout.php",dict(csrf=csrf(dash)),303)
 assert "Sign in" in request("index.php")
+# Flat owner signup, approval, family, vehicle and tenant documents.
+subprocess.check_call(["php","tests/owner-test-reset.php"])
+def fresh_session():
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),NoRedirect())
+def signup_owner(email,name,wing,flat):
+    opener_body=request("register-owner.php")
+    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),303)
+    body=request("index.php")
+    request("index.php",dict(csrf=csrf(body),email=email,password="Synthetic-Owner!123"),303,location="owner.php")
+    request("index.php",expected=303,location="owner.php")
+    return request("owner.php")
+opener=fresh_session();owner_a=opener
+pending=signup_owner("owner-a@example.test","Owner A","B","101")
+assert "verification is pending" in pending
+request("owner.php?view=family",expected=403)
+request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
+request("flat-owners.php",expected=403);request("visitors.php",expected=403)
+opener=manager_opener;token=manager_token
+queue=request("flat-owners.php")
+assert "Owner A" in queue and "Registration identifier: main-society" in queue
+oid=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
+detail=request("flat-owners.php?id="+oid)
+assert "Owner A" in detail and "Test &lt;Owner&gt;" in detail
+request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve"),400)
+request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve",verified="yes"),303)
+opener=owner_a
+dashboard=request("owner.php")
+assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
+owner_token=csrf(dashboard)
+def owner_post(view,action,expected=303,**fields):
+    return request("owner.php?view="+view,dict(csrf=owner_token,owner_id=oid,action=action,**fields),expected)
+owner_post("family","add_family",name="Family <Member>",relationship="Spouse")
+assert "Family &lt;Member&gt;" in request("owner.php?view=family")
+owner_post("vehicles","vehicles",bike_count="2",car_count="1")
+assert 'name="bike_count" type="number" value="2"' in request("owner.php?view=vehicles")
+owner_post("vehicles","vehicles",400,bike_count="-1",car_count="2")
+owner_post("tenants","add_tenant",name="Example Tenant",phone="1234567890",email="tenant@example.test",start_date="2026-12-01",end_date="")
+tenant_page=request("owner.php?view=tenants")
+tid=re.search(r'name="action" value="upload_document"><input type="hidden" name="id" value="(\d+)"',tenant_page).group(1)
+data=dict(csrf=owner_token,owner_id=oid,action="upload_document",id=tid,document_type="rent_agreement")
+request("owner.php?view=tenants",data,400,photo=b"not a document",photo_field="document")
+pdf=b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
+request("owner.php?view=tenants",data,303,photo=pdf,photo_field="document")
+tenant_page=request("owner.php?view=tenants")
+docid=re.search(r'owner-document.php\?id=(\d+)',tenant_page).group(1)
+docurl="owner-document.php?id="+docid
+assert request(docurl,raw=True)==pdf
+opener=manager_opener
+detail=request("flat-owners.php?id="+oid)
+assert all(value in detail for value in ["Family &lt;Member&gt;","Bikes: <strong>2</strong>","Cars: <strong>1</strong>","Example Tenant","Rent agreement"])
+assert request(docurl,raw=True)==pdf
+opener=fresh_session();owner_b=opener
+pending=signup_owner("owner-b@example.test","Owner B","C","101")
+request(docurl,expected=403)
+opener=manager_opener
+queue=request("flat-owners.php")
+oid_b=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
+request("flat-owners.php?id="+oid_b,dict(csrf=manager_token,society_id=sid,id=oid_b,action="approve",verified="yes"),303)
+opener=owner_b
+request(docurl,expected=404)
+btoken=csrf(request("owner.php"))
+request("owner.php?view=tenants",dict(csrf=btoken,owner_id=oid_b,action="upload_document",id=tid,document_type="rent_agreement"),400,photo=pdf,photo_field="document")
+# A different claimant for the same flat must not get a second approved account.
+opener=fresh_session()
+signup_owner("owner-c@example.test","Owner C","B","101")
+opener=manager_opener
+oid_c=re.search(r'flat-owners.php\?id=(\d+)">View / Review',request("flat-owners.php")).group(1)
+request("flat-owners.php?id="+oid_c,dict(csrf=manager_token,society_id=sid,id=oid_c,action="approve",verified="yes"),400)
+request("flat-owners.php?id="+oid_c,dict(csrf=manager_token,society_id=sid,id=oid_c,action="reject"),303)
+# Admin sees the same society's documents, but not from another society.
+opener=fresh_session();ad=login(email,password);adtoken=csrf(ad)
+request("select-society.php",dict(csrf=adtoken,society_id=sid),303)
+assert "Example Tenant" in request("flat-owners.php?id="+oid)
+assert request(docurl,raw=True)==pdf
+request("select-society.php",dict(csrf=adtoken,society_id=other),303)
+request(docurl,expected=404);request("flat-owners.php?id="+oid,expected=404)
+opener=manager_opener
+request("flat-owners.php?id="+oid,dict(csrf=manager_token,society_id=sid,id=oid,action="revoke"),303)
+opener=owner_a
+assert "access has been revoked" in request("owner.php")
+request(docurl,expected=403)
+request("owner.php?view=family",expected=403)
+opener=fresh_session();request(docurl,expected=403)
+print("Flat owner signup, approval, data management, private document download and access isolation passed.")
 print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, mobile photo capture, private photo access, reset, deactivation, CSRF.")

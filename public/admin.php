@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                 } else {
                     $check=$db->prepare('SELECT staff_id FROM chs_staff_accounts WHERE user_id=?'); $check->execute([$existing['id']]);
                     if ($check->fetchColumn()) throw new DomainException('Dedicated security accounts must be managed from Staff Management.');
+                    if(has_owner_profile($db,(int)$existing['id']))throw new DomainException('Dedicated flat owner accounts must be managed from Flat Owners.');
                     if (!$existing['active']) throw new DomainException('Account inactive.');
                     if ($password!=='') throw new DomainException('Leave password blank when granting access to an existing user.');
                     $uid=$existing['id'];

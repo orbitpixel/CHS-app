@@ -29,7 +29,7 @@ try{
         $assignMore=count($assignments)>25;$assignments=array_slice($assignments,0,25);
     }
 }catch(Throwable $e){error_log('CHS module query failed');fail_page('Module temporarily unavailable.');}
-$labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management'];
+$labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management','flat-owners'=>'Flat Owners'];
 $title=$security?($securityView==='log'?"Today's visitor log":'Register visitor'):$labels[$module];
 page_header($title,application_name($db),$user,$security,$security?['html'=>visitor_attention_html($society,$d['attention']),'count'=>count($d['attention'])]:null);
 render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter,$securityView);

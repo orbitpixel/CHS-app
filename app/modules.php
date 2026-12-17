@@ -101,15 +101,20 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
                 $previous=sql($db,'SELECT staff_role FROM chs_staff WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn();
                 if(!$previous)throw new DomainException('Record not found.');
                 if($previous!==$fields['staff_role'])sql($db,'UPDATE chs_staff_accounts SET generation=generation+1 WHERE staff_id=?',[$id]);
+            }elseif($module==='properties'){
+                $db->beginTransaction();
+                if(!sql($db,'SELECT id FROM chs_units WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn()){$db->rollBack();status_error('Record not found.',404);}
+                if($fields['unit_type']!=='flat'&&sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' LIMIT 1 FOR UPDATE",[$sid,$id])->fetchColumn())throw new DomainException('Revoke the approved owner before changing this flat to another property type.');
             }elseif(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetchColumn())status_error('Record not found.',404);
             sql($db,'UPDATE '.$table.' SET '.implode(',',array_map(fn($x)=>$x.'=?',array_keys($fields))).' WHERE id=? AND society_id=?',[...array_values($fields),$id,$sid]);
-            if($module==='staff')$db->commit();
+            if(in_array($module,['staff','properties'],true))$db->commit();
         }
     }elseif($action==='status'){
         $id=id_field('id');$status=choice_field('record_status',['active','inactive']);
         $db->beginTransaction();
         if(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn())throw new DomainException('Record not found.');
         if($status==='inactive'&&$module!=='staff'){
+            if($module==='properties'&&sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' LIMIT 1 FOR UPDATE",[$sid,$id])->fetchColumn())throw new DomainException('Revoke the approved flat owner before deactivating this property.');
             $field=$module==='properties'?'unit_id':'resident_id';
             if(sql($db,'SELECT id FROM chs_unit_residents WHERE society_id=? AND '.$field.'=? AND ended_at IS NULL LIMIT 1 FOR UPDATE',[$sid,$id])->fetchColumn())throw new DomainException('End current assignments before deactivation.');
         }

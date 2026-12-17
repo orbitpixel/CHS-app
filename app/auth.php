@@ -10,9 +10,9 @@ function current_user(PDO $db): ?array {
     if (!$user) unset($_SESSION['user_id'], $_SESSION['society_id'], $_SESSION['staff_generation']);
     return $user ?: null;
 }
-function claim_login_attempt(PDO $db, array $config): bool {
+function claim_login_attempt(PDO $db, array $config,string $scope='login'): bool {
     // Use the web server's peer address, never a client-supplied forwarded header.
-    $key = hash_hmac('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), $config['app_key']);
+    $key = hash_hmac('sha256', ($scope==='login'?'':$scope.':').(string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), $config['app_key']);
     $now = time();
     $db->beginTransaction();
     try {
@@ -77,9 +77,13 @@ function selected_society(PDO $db, array $user): ?array {
 function can_access(?array $society,string $page): bool {
     if (!$society) return false;
     $roles=array_map('trim',explode(',',(string)($society['roles']??'')));
-    return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors'],true)) || ($page==='visitors' && in_array('security',$roles,true));
+    return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors','flat-owners'],true)) || ($page==='visitors' && in_array('security',$roles,true));
 }
 
 function security_only(?array $society): bool {
     return can_access($society,'visitors')&&!can_access($society,'staff');
+}
+
+function has_owner_profile(PDO $db,int $uid): bool {
+    $s=$db->prepare('SELECT id FROM chs_flat_owners WHERE user_id=?');$s->execute([$uid]);return (bool)$s->fetchColumn();
 }
