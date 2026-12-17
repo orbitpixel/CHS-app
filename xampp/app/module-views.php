@@ -1,0 +1,86 @@
+<?php
+declare(strict_types=1);
+function hidden_field(string $key,mixed $v): string{return '<input type="hidden" name="'.esc($key).'" value="'.esc($v).'">';}
+function tokens(int $sid,string $action,mixed $id=null): string{return hidden_field('csrf',csrf()).hidden_field('society_id',$sid).hidden_field('action',$action).($id===null?'':hidden_field('id',$id));}
+function field(string $name,string $label,mixed $value='',int $max=120,bool $required=true,string $type='text',string $attrs=''): string {
+ return '<div class="mb-3"><label class="form-label" for="'.$name.'">'.esc($label).'</label><input class="form-control" id="'.$name.'" name="'.$name.'" type="'.$type.'" value="'.esc($value).'" maxlength="'.$max.'"'.($required?' required':'').' '.$attrs.'></div>';
+}
+function choose(string $name,string $label,array $values,mixed $selected='',bool $required=true): string {
+ $html='<div class="mb-3"><label class="form-label" for="'.$name.'">'.esc($label).'</label><select class="form-select" name="'.$name.'" id="'.$name.'"'.($required?' required':'').'>';
+ foreach($values as $key=>$text)$html.='<option value="'.esc($key).'"'.((string)$key===(string)$selected?' selected':'').'>'.esc($text).'</option>';
+ return $html.'</select></div>';
+}
+function choices(array $items):array{return array_combine($items,array_map(fn($v)=>ucfirst(str_replace('_',' ',$v)),$items));}
+function col(string $html):string{return '<div class="col-md-6 col-lg-3">'.$html.'</div>';}
+function submit_button(string $label,string $style='btn-primary'):string{return '<button type="submit" class="btn '.$style.'">'.esc($label).'</button>';}
+function link_button(string $href,string $label,string $style='btn-outline-primary'):string{return '<a class="btn btn-sm '.$style.'" href="'.esc($href).'">'.esc($label).'</a>';}
+function badge_html(string $text,bool $active):string{return '<span class="badge '.($active?'text-bg-success':'text-bg-secondary').'">'.esc($text).'</span>';}
+function cell(mixed $v):string{return '<td>'.esc($v===null||$v===''?'—':$v).'</td>';}
+function table_html(array $headers,string $rows):string {
+ if($rows==='')return '<p class="text-secondary mb-0">No matching records.</p>';
+ return '<div class="table-responsive"><table class="table align-middle mb-0"><thead class="table-light"><tr>'.implode('',array_map(fn($h)=>'<th scope="col">'.esc($h).'</th>',$headers)).'</tr></thead><tbody>'.$rows.'</tbody></table></div>';
+}
+function panel_html(string $html):string{return '<section class="panel p-4 mb-4">'.$html.'</section>';}
+function time_label(?int $timestamp,string $timezone,bool $dateOnly=false):string{
+ if($timestamp===null)return '—';
+ return (new DateTimeImmutable('@'.$timestamp))->setTimezone(new DateTimeZone($timezone))->format($dateOnly?'d M Y':'d M Y, g:i A');
+}
+function pager(string $path,int $num,bool $more,array $query=[],string $key='page',string $fragment=''):string{
+ $link=fn($n)=>$path.'?'.http_build_query(array_replace($query,[$key=>$n])).$fragment;
+ return '<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Pagination"><span class="small text-secondary">Page '.$num.'</span><div class="d-flex gap-2">'.($num>1?link_button($link($num-1),'Previous'):'').($more?link_button($link($num+1),'Next'):'').'</div></nav>';
+}
+function render_module(string $module,array $labels,array $society,array $d,array $errors,array $units,array $profiles,array $assignments,int $assignPage,bool $assignMore,string $residentFilter):void{
+ $path=$module.'.php';$sid=(int)$society['id'];$r=$d['edit']?:[];$editing=!!$r;
+ echo '<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Society navigation">'.link_button('index.php','← Dashboard','btn-outline-secondary');
+ foreach($labels as $route=>$label)if(can_access($society,$route))echo link_button($route.'.php',$label,$route===$module?'btn-primary':'btn-outline-primary');
+ echo '</nav><div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p class="text-secondary mb-1">'.esc($society['name']).'</p><h1 class="h2 fw-bold">'.esc($labels[$module]).'</h1></div><div class="panel px-4 py-3"><span class="text-secondary small d-block">'.($module==='visitors'?'On premises':'Active records').'</span><strong class="fs-3">'.esc($d['total']).'</strong></div></div>';
+ alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
+ $unitOptions=[''=>'Other destination'];foreach($units as $u)$unitOptions[$u['id']]=unit_label($u);
+ $form='';$rows='';$headers=[];
+ if($module==='visitors'){
+    $form='<h2 class="h5 fw-bold">Register visitor</h2><form method="post" action="'.$path.'">'.tokens($sid,'check_in').'<div class="row g-2">'.col(field('name','Visitor name')).col(field('phone','Phone (optional)','',32,false,'tel')).col(choose('unit_id','Property (optional)',$unitOptions,'',false)).col(field('destination','Other destination','',100,false)).col(choose('purpose','Purpose',choices(['guest','delivery','service','other']),'guest')).'</div>'.submit_button('Check in').'</form>';
+    $headers=['Visitor','Phone','Destination','Purpose','Check-in','Check-out','Status','Action'];
+    foreach($d['rows'] as $x){
+        $open=$x['checked_out_at']===null;
+        $rows.='<tr>'.cell($x['visitor_name']).cell($x['phone']).cell($x['destination']).cell(ucfirst($x['purpose'])).cell(time_label((int)$x['checked_in_at'],$society['timezone'])).cell(time_label($open?null:(int)$x['checked_out_at'],$society['timezone'])).'<td>'.badge_html($open?'On premises':'Checked out',$open).'</td><td>'.($open?'<form method="post">'.tokens($sid,'check_out',$x['id']).submit_button('Check out','btn-outline-primary btn-sm').'</form>':'—').'</td></tr>';
+    }
+ }else{
+    $noun=['staff'=>'staff member','properties'=>'property','residents'=>'resident'][$module];
+    $fields='';
+    if($module==='properties'){
+        $fields=col(field('wing','Wing / building (optional)',$r['wing']??'',40,false)).col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(choose('unit_type','Type',choices(['flat','shop','other']),$r['unit_type']??'flat')).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
+        $headers=['Wing / unit','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
+    }elseif($module==='staff'){
+        $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(choose('staff_role','Department',choices(['security','maintenance']),$r['staff_role']??'security')).col(field('shift','Shift (optional)',$r['shift']??'',80,false));
+        $headers=['Name','Phone','Department','Shift','Status','Actions'];
+    }else{
+        $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(field('email','Email (optional)',$r['email']??'',254,false,'email'));
+        $headers=['Resident','Phone','Email','Current assignments','Status','Actions'];
+    }
+    $form='<h2 class="h5 fw-bold">'.($editing?'Edit ':'Add ').$noun.'</h2><form method="post" action="'.$path.'">'.tokens($sid,$editing?'edit':'create',$r['id']??null).'<div class="row g-2">'.$fields.'</div>'.submit_button($editing?'Save changes':'Add '.$noun).($editing?' '.link_button($path,'Cancel','btn-outline-secondary'):'').'</form>';
+    foreach($d['rows'] as $x){
+        $active=$x['status']==='active';
+        $rows.='<tr>';
+        if($module==='properties')$rows.=cell(unit_label($x)).cell(ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.badge_html($x['occupied']?'Occupied':'Vacant',(bool)$x['occupied']).'</td>';
+        elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']);
+        else $rows.=cell($x['name']).cell($x['phone']).cell($x['email']).cell($x['assignments']);
+        $rows.='<td>'.badge_html(ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>'.($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').'</div></td></tr>';
+    }
+ }
+ echo panel_html($form);
+ $statusLabels=choices($d['filters']);if($module==='visitors'){$statusLabels['inside']='On premises';$statusLabels['departed']='Checked out';}
+ echo panel_html('<h2 class="h5 fw-bold">'.($module==='visitors'?'Visitor log':'Directory').'</h2><form method="get" action="'.$path.'" class="row g-2 align-items-end"><div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.table_html($headers,$rows).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]));
+ if($module==='residents'){
+    $residentOptions=[''=>'Select resident'];foreach($profiles as $p)$residentOptions[$p['id']]=$p['name'];
+    $unitOptions['']='Select property';
+    $form='<h2 class="h5 fw-bold">Assign resident to property</h2>';
+    if(!$units||!$profiles)$form.='<p class="text-secondary">Add an active resident and property first.</p>';
+    else $form.='<form method="post">'.tokens($sid,'assign').'<div class="row g-2">'.col(choose('resident_id','Resident',$residentOptions)).col(choose('unit_id','Property',$unitOptions)).col(choose('relationship','Relationship',choices(['owner','tenant','family','other']),'owner')).col(choose('lives_here','Lives at property?',['1'=>'Yes','0'=>'No'],'1')).'</div>'.submit_button('Assign resident').'</form>';
+    echo panel_html($form);
+    $rows='';foreach($assignments as $a){
+        $current=$a['ended_at']===null;
+        $rows.='<tr>'.cell($a['name']).cell(unit_label($a)).cell(ucfirst($a['relationship'])).cell($a['lives_here']?'Yes':'No').cell(time_label((int)$a['started_at'],$society['timezone'],true)).cell(time_label($current?null:(int)$a['ended_at'],$society['timezone'],true)).'<td>'.badge_html($current?'Current':'Ended',$current).'</td><td>'.($current?'<form method="post">'.tokens($sid,'end_assignment',$a['id']).submit_button('End assignment','btn-outline-secondary btn-sm').'</form>':'—').'</td></tr>';
+    }
+    echo '<section class="panel p-4 mb-4" id="assignments"><h2 class="h5 fw-bold">Ownership and occupancy history</h2>'.($residentFilter!==''?link_button($path.'#assignments','Show all'):'').table_html(['Resident','Property','Relationship','Occupies','Start','End','Status','Action'],$rows).pager($path,$assignPage,$assignMore,$residentFilter!==''?['resident'=>$residentFilter]:[],'assign_page','#assignments').'</section>';
+ }
+}

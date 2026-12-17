@@ -1,0 +1,126 @@
+<?php
+declare(strict_types=1);
+function sql(PDO $db,string $query,array $params=[]): PDOStatement {
+    $s=$db->prepare($query); $s->execute($params); return $s;
+}
+function clean_field(string $key,int $max,bool $required=true): string {
+    $v=trim(post_string($key));
+    if (($required && $v==='') || strlen($v)>$max || preg_match('/[\x00-\x1f\x7f]/',$v)) throw new DomainException('Check required fields and field lengths.');
+    return $v;
+}
+function choice_field(string $key,array $allowed): string {
+    $v=post_string($key); if(!in_array($v,$allowed,true)) throw new DomainException('Invalid selection.'); return $v;
+}
+function id_field(string $key): int {
+    $v=filter_var(post_string($key),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    if(!$v) throw new DomainException('Invalid record.'); return $v;
+}
+function phone_field(): string {
+    $v=clean_field('phone',32,false);
+    if($v!==''&&!preg_match('/^[+0-9() .-]{5,32}$/D',$v)) throw new DomainException('Enter a valid phone number.');
+    return $v;
+}
+function unit_label(array $v): string { return ($v['wing']!==''?$v['wing'].' / ':'').$v['flat_number']; }
+function active_units(PDO $db,int $sid): array {
+    return sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE society_id=? AND status='active' ORDER BY wing,flat_number",[$sid])->fetchAll();
+}
+function status_error(string $message,int $status=409): never { fail_page($message,$status); }
+function mutation(PDO $db,string $module,int $sid,int $uid): void {
+    if ((string)$sid!==post_string('society_id')) status_error('Society selection changed. Reload the page.');
+    $action=post_string('action'); $ts=time();
+    if($module==='visitors'){
+        if($action==='check_in'){
+            $name=clean_field('name',120);$phone=phone_field();$purpose=choice_field('purpose',['guest','delivery','service','other']);
+            $unit=post_string('unit_id')!==''?id_field('unit_id'):null;
+            $destination=clean_field('destination',100,$unit===null);
+            if($unit!==null&&$destination!=='')throw new DomainException('Choose a property or enter another destination, not both.');
+            $db->beginTransaction();
+            if($unit!==null){
+                $row=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE id=? AND society_id=? AND status='active' FOR UPDATE",[$unit,$sid])->fetch();
+                if(!$row)throw new DomainException('Property not found or inactive.');
+                $destination=unit_label($row);
+            }
+            sql($db,'INSERT INTO chs_visits(society_id,visitor_name,phone,destination,purpose,checked_in_at,checked_in_by) VALUES(?,?,?,?,?,?,?)',[$sid,$name,$phone,$destination,$purpose,$ts,$uid]);
+            $vid=$db->lastInsertId();
+            if($unit!==null)sql($db,'INSERT INTO chs_visit_units(visit_id,society_id,unit_id) VALUES(?,?,?)',[$vid,$sid,$unit]);
+            $db->commit();
+        }elseif($action==='check_out'){
+            $r=sql($db,'UPDATE chs_visits SET checked_out_at=?,checked_out_by=? WHERE id=? AND society_id=? AND checked_out_at IS NULL',[$ts,$uid,id_field('id'),$sid]);
+            if(!$r->rowCount())status_error('Visitor not found or already checked out.');
+        }else throw new DomainException('Invalid action.');
+        return;
+    }
+    $table=['staff'=>'chs_staff','properties'=>'chs_units','residents'=>'chs_residents'][$module];
+    if(in_array($action,['create','edit'],true)){
+        $id=$action==='edit'?id_field('id'):null;
+        if($module==='staff'){
+            $fields=['name'=>clean_field('name',120),'phone'=>phone_field(),'staff_role'=>choice_field('staff_role',['security','maintenance']),'shift'=>clean_field('shift',80,false),'updated_at'=>$ts,'updated_by'=>$uid];
+            if($id===null)$fields+=['created_at'=>$ts,'created_by'=>$uid];
+        }elseif($module==='properties'){
+            $area=clean_field('area_sqft',10,false);
+            if($area!==''&&(!preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$area)||(float)$area<=0||(float)$area>1000000))throw new DomainException('Enter a positive area up to 1,000,000 sq ft.');
+            $fields=['wing'=>clean_field('wing',40,false),'flat_number'=>clean_field('flat_number',40),'unit_type'=>choice_field('unit_type',['flat','shop','other']),'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
+            if($id===null)$fields['created_at']=$ts;
+        }else{
+            $email=strtolower(clean_field('email',254,false));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email.');
+            $fields=['name'=>clean_field('name',120),'phone'=>phone_field(),'email'=>$email,'updated_at'=>$ts];
+            if($id===null)$fields['created_at']=$ts;
+        }
+        if($id===null){
+            $fields['society_id']=$sid;
+            sql($db,'INSERT INTO '.$table.'('.implode(',',array_keys($fields)).') VALUES('.implode(',',array_fill(0,count($fields),'?')).')',array_values($fields));
+        }else{
+            if(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetchColumn())status_error('Record not found.',404);
+            sql($db,'UPDATE '.$table.' SET '.implode(',',array_map(fn($x)=>$x.'=?',array_keys($fields))).' WHERE id=? AND society_id=?',[...array_values($fields),$id,$sid]);
+        }
+    }elseif($action==='status'){
+        $id=id_field('id');$status=choice_field('record_status',['active','inactive']);
+        $db->beginTransaction();
+        if(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn())throw new DomainException('Record not found.');
+        if($status==='inactive'&&$module!=='staff'){
+            $field=$module==='properties'?'unit_id':'resident_id';
+            if(sql($db,'SELECT id FROM chs_unit_residents WHERE society_id=? AND '.$field.'=? AND ended_at IS NULL LIMIT 1 FOR UPDATE',[$sid,$id])->fetchColumn())throw new DomainException('End current assignments before deactivation.');
+        }
+        if($module==='staff')sql($db,'UPDATE chs_staff SET status=?,updated_at=?,updated_by=? WHERE id=? AND society_id=?',[$status,$ts,$uid,$id,$sid]);
+        else sql($db,'UPDATE '.$table.' SET status=?,updated_at=? WHERE id=? AND society_id=?',[$status,$ts,$id,$sid]);
+        $db->commit();
+    }elseif($module==='residents'&&$action==='assign'){
+        $unit=id_field('unit_id');$resident=id_field('resident_id');$relationship=choice_field('relationship',['owner','tenant','family','other']);$lives=choice_field('lives_here',['0','1']);
+        $db->beginTransaction();
+        if(!sql($db,"SELECT id FROM chs_units WHERE id=? AND society_id=? AND status='active' FOR UPDATE",[$unit,$sid])->fetchColumn()||
+           !sql($db,"SELECT id FROM chs_residents WHERE id=? AND society_id=? AND status='active' FOR UPDATE",[$resident,$sid])->fetchColumn())throw new DomainException('Select an active resident and property in this society.');
+        sql($db,'INSERT INTO chs_unit_residents(society_id,unit_id,resident_id,relationship,lives_here,started_at,created_by) VALUES(?,?,?,?,?,?,?)',[$sid,$unit,$resident,$relationship,$lives,$ts,$uid]);
+        $db->commit();
+    }elseif($module==='residents'&&$action==='end_assignment'){
+        if(!sql($db,'UPDATE chs_unit_residents SET ended_at=?,ended_by=? WHERE id=? AND society_id=? AND ended_at IS NULL',[$ts,$uid,id_field('id'),$sid])->rowCount())status_error('Assignment not found or already ended.');
+    }else throw new DomainException('Invalid action.');
+}
+function listing(PDO $db,string $module,int $sid): array {
+    $config=[
+        'visitors'=>['chs_visits',['visitor_name','phone','destination'],'checked_in_at DESC,id',['all'=>'1=1','inside'=>'checked_out_at IS NULL','departed'=>'checked_out_at IS NOT NULL']],
+        'staff'=>['chs_staff',['name','phone','staff_role','shift'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]],
+        'properties'=>['chs_units',['wing','flat_number','unit_type'],'wing,flat_number,id',['all'=>'1=1','active'=>"t.status='active'",'inactive'=>"t.status='inactive'"]],
+        'residents'=>['chs_residents',['name','phone','email'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]]
+    ];
+    [$table,$fields,$order,$filters]=$config[$module];
+    $occupied="EXISTS(SELECT 1 FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.lives_here=1)";
+    $columns='t.*';
+    if($module==='properties'){
+        $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
+        $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
+    }elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
+    $filter=is_string($_GET['status']??null)&&array_key_exists($_GET['status'],$filters)?$_GET['status']:'all';
+    $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
+    $num=max(1,min(100000,(int)($_GET['page']??1)));$offset=($num-1)*25;
+    $where='t.society_id=? AND '.$filters[$filter].' AND ('.implode(' OR ',array_map(fn($x)=>'LOCATE(LOWER(?),LOWER(t.'.$x.'))>0',$fields)).')';
+    // Offset is a bounded integer, not direct user input.
+    $rows=sql($db,'SELECT '.$columns.' FROM '.$table.' t WHERE '.$where.' ORDER BY '.$order.' LIMIT 26 OFFSET '.$offset,[$sid,...array_fill(0,count($fields),$search)])->fetchAll();
+    $total=sql($db,'SELECT COUNT(*) FROM '.$table.' WHERE society_id=? AND '.($module==='visitors'?'checked_out_at IS NULL':"status='active'"),[$sid])->fetchColumn();
+    $edit=null;
+    if($module!=='visitors'&&isset($_GET['edit'])){
+        $id=filter_var($_GET['edit'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        $edit=$id?sql($db,'SELECT * FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetch():false;
+        if(!$edit)status_error('Record not found.',404);
+    }
+    return ['rows'=>array_slice($rows,0,25),'more'=>count($rows)>25,'page'=>$num,'total'=>$total,'filter'=>$filter,'filters'=>array_keys($filters),'search'=>$search,'edit'=>$edit];
+}
