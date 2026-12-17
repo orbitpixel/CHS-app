@@ -31,11 +31,11 @@ DB tables are created via PDO/InnoDB using idempotent DDL. Existing local data i
 ## Security staff logins
 
 - Sign in as an active society administrator or manager and open Staff Management.
-- On an active Security staff member, choose **Create login**. Enter a unique email and password, then confirm the password. Share credentials privately; passwords are hashed and never displayed.
-- The security account can sign in to the same login page and access only Visitor Management for its assigned society.
-- Use **Reset password** to invalidate existing sessions. Deactivating staff or transferring them out of Security also invalidates sessions and blocks sign-in until reactivated as Security.
+- On an active Security staff member, choose **Create login**. Enter a unique username, unique email and password, then confirm the password. Share credentials privately; passwords are hashed and never displayed.
+- The security account can sign in with its username or email on the same login page and access only Visitor Management for its assigned society.
+- Open **Manage login** to add or change the username without changing the email or password; existing accounts keep email sign-in until a username is set. Use **Reset password** to invalidate existing sessions. Deactivating staff or transferring them out of Security also invalidates sessions and blocks sign-in until reactivated as Security.
 - A platform administrator can create a manager in Administration → Grant society membership → Manager. Managers can access Staff and Visitor Management only; they cannot grant memberships or access private resident/property modules.
-- Existing records are preserved: the new staff-account table and manager role are added automatically. Existing unlinked user accounts are not automatically linked; use a unique email for each new security login.
+- Existing records are preserved: the staff-account and username tables and manager role are added automatically. Existing unlinked user accounts are not automatically linked; use a unique email for each new security login.
 
 ## Tests
 

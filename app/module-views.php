@@ -62,9 +62,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $active=$x['status']==='active';
         $rows.='<tr>';
         if($module==='properties')$rows.=cell(unit_label($x)).cell(ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.badge_html($x['occupied']?'Occupied':'Vacant',(bool)$x['occupied']).'</td>';
-        elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']).cell($x['login_email']??'Not created');
+        elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']).'<td>'.esc($x['login_email']??'Not created').(!empty($x['login_email'])?'<div class="small text-secondary">'.esc($x['login_username']??'Username not set').'</div>':'').'</td>';
         else $rows.=cell($x['name']).cell($x['phone']).cell($x['email']).cell($x['assignments']);
-        $rows.='<td>'.badge_html(ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>'.($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Reset password'):'').'</div></td></tr>';
+        $rows.='<td>'.badge_html(ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>'.($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Manage login'):'').'</div></td></tr>';
     }
  }
  echo panel_html($form);

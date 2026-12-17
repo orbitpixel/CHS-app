@@ -76,9 +76,11 @@ request("select-society.php",dict(csrf=token,society_id=sid),303)
 post("staff","edit",id=staff,name="Security Officer",staff_role="security",shift="Morning")
 assert "Create login" in request("staff.php")
 url="staff-credentials.php?id="+staff
-request(url,dict(csrf=token,society_id=sid,id=staff,action="create_login",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="wrong"),400)
-request(url,dict(csrf=token,society_id=sid,id=staff,action="create_login",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="Synthetic-Guard!123"),303)
-assert "guard@example.test" in request("staff.php")
+request(url,dict(csrf=token,society_id=sid,id=staff,action="create_login",username="guard01",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="wrong"),400)
+request(url,dict(csrf=token,society_id=sid,id=staff,action="create_login",username="guard01",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="Synthetic-Guard!123"),303)
+assert "guard@example.test" in request("staff.php") and "guard01" in request("staff.php")
+request(url,dict(csrf=token,society_id=sid,id=staff,action="set_username",username="Security01"),303)
+assert "security01" in request("staff.php")
 # A linked security account cannot be promoted from platform administration.
 assert "Dedicated security accounts" in request("admin.php",dict(csrf=token,action="grant_membership",email="guard@example.test",password="",society_id=other,role="society_admin"))
 request("admin.php",dict(csrf=token,action="grant_membership",email="manager@example.test",password="Synthetic-Manager!123",society_id=sid,role="manager"),303)
@@ -93,12 +95,13 @@ request("select-society.php",dict(csrf=token,society_id=other),404)
 post("staff","create",name="Second Security",staff_role="security",shift="Night")
 second=re.search(r'staff-credentials.php\?id=(\d+)">Create login',request("staff.php")).group(1)
 second_url="staff-credentials.php?id="+second
-request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="Synthetic-Guard!123"),400)
-request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login",email="guard2@example.test",password="Synthetic-Guard!456",confirm_password="Synthetic-Guard!456"),303)
+request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login",username="guard02",email="guard@example.test",password="Synthetic-Guard!123",confirm_password="Synthetic-Guard!123"),400)
+request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login",username="SECURITY01",email="guard2@example.test",password="Synthetic-Guard!456",confirm_password="Synthetic-Guard!456"),400)
+request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login",username="guard02",email="guard2@example.test",password="Synthetic-Guard!456",confirm_password="Synthetic-Guard!456"),303)
 # Keep the manager's session open while exercising credential revocation.
 manager_opener=opener;manager_token=token
 opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),NoRedirect())
-dash=login("guard@example.test","Synthetic-Guard!123")
+dash=login("SECURITY01","Synthetic-Guard!123")
 assert "Visitor Management" in dash and "Staff Management" not in dash
 request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403)
 assert "B / 101" in request("visitors.php")
@@ -107,7 +110,7 @@ opener=manager_opener;token=manager_token
 post("staff","status",id=staff,record_status="inactive")
 opener=guard_opener
 request("visitors.php",expected=403)
-request("index.php",dict(csrf=csrf(request("index.php")),email="guard@example.test",password="Synthetic-Guard!123"),401)
+request("index.php",dict(csrf=csrf(request("index.php")),email="security01",password="Synthetic-Guard!123"),401)
 opener=manager_opener
 post("staff","status",id=staff,record_status="active")
 request(url,dict(csrf=token,society_id=sid,id=staff,action="reset_password",password="Synthetic-Guard!789",confirm_password="Synthetic-Guard!789"),303)
@@ -120,4 +123,4 @@ dash=login("resident@example.test","Synthetic-Resident!123")
 request("admin.php",expected=403);request("visitors.php",expected=403);request("properties.php",expected=403)
 request("logout.php",dict(csrf=csrf(dash)),303)
 assert "Sign in" in request("index.php")
-print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, security login, reset, deactivation, CSRF.")
+print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, reset, deactivation, CSRF.")

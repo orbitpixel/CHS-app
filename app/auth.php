@@ -33,9 +33,14 @@ function claim_login_attempt(PDO $db, array $config): bool {
         return $allowed;
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
 }
-function authenticate(PDO $db, string $email, string $password): ?array {
-    $stmt = $db->prepare("SELECT u.id,u.email,u.password_hash,a.generation AS staff_generation FROM chs_users u LEFT JOIN chs_staff_accounts a ON a.user_id=u.id LEFT JOIN chs_staff s ON s.id=a.staff_id WHERE u.email=? AND u.active=1 AND (a.staff_id IS NULL OR (s.status='active' AND s.staff_role='security'))");
-    $stmt->execute([strtolower(trim($email))]);
+function valid_staff_username(string $username): bool {
+    return preg_match('/^[a-z0-9][a-z0-9_.-]{2,31}$/Di',$username)===1;
+}
+function authenticate(PDO $db, string $identifier, string $password): ?array {
+    $byEmail=str_contains($identifier,'@');
+    $loginColumn=$byEmail?'u.email':'n.username';
+    $stmt = $db->prepare("SELECT u.id,u.email,u.password_hash,a.generation AS staff_generation FROM chs_users u LEFT JOIN chs_staff_accounts a ON a.user_id=u.id LEFT JOIN chs_staff s ON s.id=a.staff_id LEFT JOIN chs_staff_usernames n ON n.staff_id=a.staff_id WHERE $loginColumn=? AND u.active=1 AND (a.staff_id IS NULL OR (s.status='active' AND s.staff_role='security'))");
+    $stmt->execute([strtolower(trim($identifier))]);
     $user = $stmt->fetch();
     // Fixed valid bcrypt hash makes missing accounts perform comparable work.
     $hash = $user ? $user['password_hash'] : '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';

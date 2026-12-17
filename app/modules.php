@@ -117,7 +117,7 @@ function listing(PDO $db,string $module,int $sid): array {
     if($module==='properties'){
         $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
         $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
-    }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email';
+    }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email, (SELECT n.username FROM chs_staff_usernames n WHERE n.staff_id=t.id) AS login_username';
     elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
     $filter=is_string($_GET['status']??null)&&array_key_exists($_GET['status'],$filters)?$_GET['status']:'all';
     $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';

@@ -21,9 +21,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                 if (validate_install($values)) fail_page('Initial administrator configuration is invalid.');
                 try { perform_install($db,$values); } catch (DomainException $e) { if (!installation_locked($db)) throw $e; }
             }
-            $valid=strlen($email)<=254 && filter_var($email,FILTER_VALIDATE_EMAIL) && strlen($password)>=12 && strlen($password)<=72 && !str_contains($password,"\0");
+            $valid=strlen($email)<=254 && (filter_var($email,FILTER_VALIDATE_EMAIL) || valid_staff_username($email)) && strlen($password)>=12 && strlen($password)<=72 && !str_contains($password,"\0");
             $signed=$valid?authenticate($db,$email,$password):null;
-            if (!$signed) { http_response_code(401); $errors[]='Invalid email or password.'; }
+            if (!$signed) { http_response_code(401); $errors[]='Invalid email, username or password.'; }
             else { start_login($signed); redirect_to('index.php'); }
         }
     } catch (Throwable $e) { fail_page('Sign-in unavailable. Please try again later.'); }
@@ -35,7 +35,7 @@ if (!$user): ?>
 <div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5"><h1 class="h2 fw-bold">Sign in</h1><p class="text-secondary mb-4">Access your housing society workspace.</p>
 <?php alert_list($errors); ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=esc(csrf())?>">
-<div class="mb-3"><label class="form-label" for="email">Email address</label><input class="form-control" type="email" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
+<div class="mb-3"><label class="form-label" for="email">Email or username</label><input class="form-control" type="text" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
 <div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" type="password" name="password" id="password" required autocomplete="current-password" maxlength="72"></div>
 <button class="btn btn-primary w-100">Sign in</button></form></section></div>
 <?php else:
