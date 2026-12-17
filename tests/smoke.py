@@ -70,6 +70,7 @@ vid=get_id(vis)
 photo_url="visitor-photo.php?id="+vid
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
 assert "No Photo" not in vis and "Invalid Photo" not in vis
+assert 'id="visitor-photo-dialog"' in vis and 'aria-controls="visitor-photo-dialog"' in vis and 'aria-label="Close photo"' in vis
 post("visitors","check_out",id=vid)
 post("visitors","check_out",409,id=vid)
 post("properties","edit",id=unit,wing="B",flat_number="101",unit_type="flat")
@@ -127,6 +128,7 @@ request("staff.php",expected=403);request("residents.php",expected=403);request(
 mobile=request("visitors.php")
 assert "B / 101" in mobile and 'class="security-mobile"' in mobile and 'capture="environment"' in mobile and "visitor-card" in mobile
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
+assert 'id="visitor-photo-dialog"' in mobile and 'aria-label="Close photo"' in mobile
 token=csrf(mobile)
 post("visitors","check_in",name="Mobile Check-in",unit_id=unit,purpose="guest")
 assert "Mobile Check-in" in request("visitors.php")

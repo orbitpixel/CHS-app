@@ -43,7 +43,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     foreach($d['rows'] as $x){
         $open=$x['checked_out_at']===null;
         $photoUrl='visitor-photo.php?id='.(int)$x['id'];
-        $photo=$x['has_photo']?'<a href="'.esc($photoUrl).'" class="visitor-photo-link" target="_blank" rel="noopener"><img loading="lazy" src="'.esc($photoUrl).'" class="visitor-thumb" alt="Visitor check-in photo"><span>View photo</span></a>':'<span class="text-secondary">No photo</span>';
+        $photo=$x['has_photo']?'<a href="'.esc($photoUrl).'" class="visitor-photo-link" aria-haspopup="dialog" aria-controls="visitor-photo-dialog" data-visitor-name="'.esc($x['visitor_name']).'" target="_blank" rel="noopener"><img loading="lazy" src="'.esc($photoUrl).'" class="visitor-thumb" alt="Visitor check-in photo"><span>View photo</span></a>':'<span class="text-secondary">No photo</span>';
         $action=$open?'<form method="post">'.tokens($sid,'check_out',$x['id']).submit_button('Check out','btn-outline-primary btn-sm').'</form>':'';
         if($mobile){
             $cards.='<article class="visitor-card"><div class="visitor-card-top"><div class="visitor-card-info"><h3 class="h6 fw-bold mb-1">'.esc($x['visitor_name']).'</h3><p class="mb-1">'.esc($x['destination']).' · '.esc(ucfirst($x['purpose'])).'</p><p class="small text-secondary mb-0">'.esc($x['phone']?:'No phone recorded').'</p></div>'.($x['has_photo']?$photo:'').'</div><div class="visitor-card-times"><div><span>Check-in</span><strong>'.esc(time_label((int)$x['checked_in_at'],$society['timezone'])).'</strong></div><div><span>Check-out</span><strong>'.esc(time_label($open?null:(int)$x['checked_out_at'],$society['timezone'])).'</strong></div></div><div class="visitor-card-bottom">'.badge_html($open?'On premises':'Checked out',$open).$action.'</div></article>';
@@ -76,6 +76,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
  echo panel_html($form);
  $statusLabels=choices($d['filters']);if($module==='visitors'){$statusLabels['inside']='On premises';$statusLabels['departed']='Checked out';}
  echo panel_html('<h2 class="h5 fw-bold">'.($module==='visitors'?'Visitor log':'Directory').'</h2><form method="get" action="'.$path.'" class="row g-2 align-items-end"><div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.($mobile?($cards!==''?'<div class="visitor-card-list">'.$cards.'</div>':'<p class="text-secondary">No matching records.</p>'):table_html($headers,$rows)).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]));
+ if($module==='visitors')require __DIR__.'/visitor-photo-dialog.html';
  if($module==='residents'){
     $residentOptions=[''=>'Select resident'];foreach($profiles as $p)$residentOptions[$p['id']]=$p['name'];
     $unitOptions['']='Select property';

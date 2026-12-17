@@ -34,3 +34,14 @@ main{flex:1}.topbar{background:#fff;border-bottom:1px solid #dbe4e7}.brand{displ
 .visitor-card-times span,.visitor-card-times strong{display:block;font-size:.8rem}
 .visitor-card-times span{color:#52636e}.visitor-card-times strong{font-weight:600}
 .visitor-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-top:1px solid #e5ecef;padding-top:.65rem}
+
+/* Full photo viewer: native modal with keyboard focus containment. */
+.visitor-photo-dialog{width:min(94vw,860px);max-width:94vw;max-height:94vh;max-height:94dvh;padding:0;border:1px solid #dbe4e7;border-radius:1rem;background:#fff;color:var(--bs-body-color);box-shadow:0 18px 70px rgba(0,0,0,.28);overflow:auto}
+.visitor-photo-dialog::backdrop{background:rgba(10,24,32,.72)}
+.visitor-photo-modal-header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1rem;border-bottom:1px solid #e5ecef}
+.visitor-photo-modal-header h2{overflow-wrap:anywhere;min-width:0}
+.visitor-photo-close{min-height:44px;flex-shrink:0}
+.visitor-photo-modal-body{padding:1rem;display:flex;align-items:center;justify-content:center;min-height:120px;background:#f5f7f8}
+.visitor-photo-full{display:block;max-width:100%;max-height:75vh;max-height:75dvh;object-fit:contain;height:auto;width:auto}
+body.visitor-photo-open{overflow:hidden}
+@media(max-width:575px){.visitor-photo-dialog{width:calc(100% - 1rem);max-width:calc(100% - 1rem)}.visitor-photo-modal-body{padding:.5rem}.visitor-photo-modal-header{padding:.75rem}.visitor-photo-full{max-height:78dvh}}
