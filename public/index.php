@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     } catch (Throwable $e) { fail_page('Sign-in unavailable. Please try again later.'); }
 }
 $dashboardSociety=$user?selected_society($db,$user):null;
+if($user&&security_only($dashboardSociety))redirect_to('visitors.php');
 page_header($user?'Dashboard':'Sign in',$brand,$user,security_only($dashboardSociety));
 $notice=take_flash();
 if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';

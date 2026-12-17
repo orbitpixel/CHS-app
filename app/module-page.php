@@ -9,9 +9,12 @@ require_once APP_ROOT.'/app/module-views.php';
 $user=current_user($db); if(!$user)fail_page('Sign in required.',403);
 $society=selected_society($db,$user); if(!can_access($society,$module))fail_page('Access denied. Select an authorized society.',403);
 $sid=(int)$society['id'];$errors=[];
+$security=$module==='visitors'&&security_only($society);
+$securityView=$security&&($_GET['view']??null)==='log'?'log':'register';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();
-    try{mutation($db,$module,$sid,(int)$user['id']);flash('Changes saved.');redirect_to($module.'.php');}
+    if($security)$securityView=post_string('action')==='check_out'?'log':'register';
+    try{mutation($db,$module,$sid,(int)$user['id']);flash('Changes saved.');redirect_to($module.'.php'.($security&&$securityView==='log'?'?view=log':''));}
     catch(DomainException $e){if($db->inTransaction())$db->rollBack();http_response_code(400);$errors[]=$e->getMessage();}
     catch(PDOException $e){if($db->inTransaction())$db->rollBack();if($e->getCode()==='23000'){http_response_code(409);$errors[]='Duplicate or invalid record. Check the property number or existing assignment.';}else{error_log('CHS module database error: '.$e->getCode());fail_page('Could not save changes.');}}
 }
@@ -27,6 +30,7 @@ try{
     }
 }catch(Throwable $e){error_log('CHS module query failed');fail_page('Module temporarily unavailable.');}
 $labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management'];
-page_header($labels[$module],application_name($db),$user,security_only($society));
-render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter);
-page_footer();
+$title=$security?($securityView==='log'?"Today's visitor log":'Register visitor'):$labels[$module];
+page_header($title,application_name($db),$user,$security,$security?['html'=>visitor_attention_html($society,$d['attention']),'count'=>count($d['attention'])]:null);
+render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter,$securityView);
+page_footer($security);

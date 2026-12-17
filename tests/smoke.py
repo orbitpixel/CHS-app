@@ -9,7 +9,7 @@ def png_fixture():
     def chunk(kind,data):return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
     w,h=320,240
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\x40\x80\xa0"*w)*h))+chunk(b"IEND",b"")
-def request(path,data=None,expected=200,photo=None,raw=False,photo_field="visitor_photo"):
+def request(path,data=None,expected=200,photo=None,raw=False,photo_field="visitor_photo",location=None):
     if photo is None:
         req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
     else:
@@ -25,13 +25,17 @@ def request(path,data=None,expected=200,photo=None,raw=False,photo_field="visito
     with res:
         body=res.read(); body=body if raw else body.decode()
         assert res.code==expected,(path,res.code,expected,body[:300])
+        if location is not None: assert res.headers.get("Location")==location,(path,res.headers.get("Location"),location)
         return body
 def get_id(body,name="id"):
     return html.unescape(re.search(r'name="'+name+r'" value="([^"]+)"',body).group(1))
 def csrf(body): return get_id(body,"csrf")
-def login(email,password):
+def login(email,password,security=False):
     body=request("index.php")
-    request("index.php",dict(csrf=csrf(body),email=email,password=password),303)
+    request("index.php",dict(csrf=csrf(body),email=email,password=password),303,location="visitors.php" if security else "index.php")
+    if security:
+        request("index.php",expected=303,location="visitors.php")
+        return request("visitors.php")
     return request("index.php")
 def post(page,action,expected=303,**fields):
     photo=png_fixture() if page=="visitors" and action=="check_in" else None
@@ -123,31 +127,41 @@ request(second_url,dict(csrf=token,society_id=sid,id=second,action="create_login
 # Keep the manager's session open while exercising credential revocation.
 manager_opener=opener;manager_token=token
 opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),NoRedirect())
-dash=login("SECURITY01","Synthetic-Guard!123")
-assert "Visitor Management" in dash and "Staff Management" not in dash
+dash=login("SECURITY01","Synthetic-Guard!123",security=True)
+assert "Register visitor" in dash and "Today’s visitor log" in dash
+assert "Staff Management" not in dash and "Dashboard" not in dash and "Your societies" not in dash
+assert "visitor-notification-count" in dash.split("</header>")[0]
+assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
+assert 'capture="environment"' in dash and "B / 101" in dash
 request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403)
-mobile=request("visitors.php")
-assert "B / 101" in mobile and 'class="security-mobile"' in mobile and 'capture="environment"' in mobile and "visitor-card" in mobile
+mobile=request("visitors.php?view=log")
+assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
+assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
+assert 'name="view" value="log"' in mobile and "visitor-notification-count" in mobile.split("</header>")[0]
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
 assert 'id="visitor-photo-dialog"' in mobile and 'aria-label="Close photo"' in mobile
 token=csrf(mobile)
 post("visitors","check_in",400,name="Missing Phone",unit_id=unit,purpose="guest")
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Mobile Check-in",phone="1234567890",unit_id=unit,purpose="guest"),303,photo=png_fixture(),photo_field="visitor_camera")
-mobile_card=re.search(r'<article class="visitor-card">.*?Mobile Check-in.*?</article>',request("visitors.php?q=Mobile+Check-in"),re.S).group(0)
+mobile_card=re.search(r'<article class="visitor-card">.*?Mobile Check-in.*?</article>',request("visitors.php?view=log&q=Mobile+Check-in"),re.S).group(0)
 assert "Checked in by: <strong>Security Officer (security01)</strong>" in mobile_card
 guard_opener=opener
 old_date=subprocess.check_output(["php","tests/visitor-workflow.php","seed",vid],text=True).strip()
-assert "Linked Visitor" not in request("visitors.php?date=all")
-assert "Linked Visitor" not in request("visitors.php?date="+old_date)
+assert "Linked Visitor" not in request("visitors.php?view=log&date=all")
+assert "Linked Visitor" not in request("visitors.php?view=log&date="+old_date)
 request(photo_url,expected=404)
 alerts=request("visitor-alerts.php")
 assert "Overdue Delivery" in alerts and "Overdue Service" in alerts and "Overnight Guest" in alerts
 assert "Fresh Delivery" not in alerts and "Departed Service" not in alerts
+for page in ("visitors.php","visitors.php?view=log"):
+    header=request(page).split("</header>")[0]
+    assert "Overdue Delivery" in header and re.search(r'id="visitor-notification-count"[^>]*>3</span>',header)
 overdue_id=re.search(r'name="action" value="check_out"><input type="hidden" name="id" value="(\d+)"',alerts).group(1)
 post("visitors","check_out",id=overdue_id)
 assert "Overdue Delivery" not in request("visitor-alerts.php")
 opener=manager_opener;token=manager_token
-assert "Linked Visitor" in request("visitors.php?date="+old_date)
+manager_log=request("visitors.php?date="+old_date)
+assert "Linked Visitor" in manager_log and "Register visitor" in manager_log and "security-notifications" not in manager_log
 assert "Linked Visitor" in request("visitors.php?date=all")
 assert "<td>Security Officer (security01)</td>" in request("visitors.php?date=all&q=Mobile+Check-in")
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
@@ -165,7 +179,7 @@ post("staff","status",id=staff,record_status="active")
 request(url,dict(csrf=token,society_id=sid,id=staff,action="reset_password",password="Synthetic-Guard!789",confirm_password="Synthetic-Guard!789"),303)
 opener=guard_opener
 request("index.php",dict(csrf=csrf(request("index.php")),email="guard@example.test",password="Synthetic-Guard!123"),401)
-dash=login("guard@example.test","Synthetic-Guard!789")
+dash=login("guard@example.test","Synthetic-Guard!789",security=True)
 request("visitors.php")
 request("logout.php",dict(csrf=csrf(dash)),303)
 dash=login("resident@example.test","Synthetic-Resident!123")

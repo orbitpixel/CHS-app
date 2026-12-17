@@ -109,6 +109,22 @@ jQuery(function ($) {
   const region = document.getElementById("visitor-attention");
   if (!region) return;
   const error = document.getElementById("visitor-alert-error");
+  const countBadge = document.getElementById("visitor-notification-count");
+  const notificationMenu = region.closest("details");
+  if (notificationMenu) {
+    notificationMenu.addEventListener("toggle", function () {
+      if (notificationMenu.open) refreshAlerts();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && notificationMenu.open) {
+        notificationMenu.open = false;
+        notificationMenu.querySelector("summary").focus();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (notificationMenu.open && !notificationMenu.contains(event.target)) notificationMenu.open = false;
+    });
+  }
   let busy = false;
   let lastHtml = region.innerHTML;
   async function refreshAlerts() {
@@ -127,6 +143,12 @@ jQuery(function ($) {
       if (html !== lastHtml && !region.contains(document.activeElement)) {
         region.innerHTML = html;
         lastHtml = html;
+      }
+      const count = response.headers.get("X-CHS-Notification-Count");
+      if (countBadge && count !== null && /^\d+$/.test(count)) {
+        if (countBadge.textContent !== count) countBadge.textContent = count;
+        countBadge.classList.toggle("text-bg-warning", Number(count) > 0);
+        countBadge.classList.toggle("text-bg-secondary", Number(count) === 0);
       }
       error.hidden = true;
     } catch (_) {

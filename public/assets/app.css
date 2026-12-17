@@ -49,3 +49,16 @@ body.visitor-photo-open{overflow:hidden}
 .visitor-attention-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 0;border-top:1px solid #dbe4e7}
 .visitor-attention-item>div{min-width:0;overflow-wrap:anywhere}
 .visitor-attention-item form{flex-shrink:0}
+
+/* Two-screen Security navigation and a compact header notification menu. */
+.security-mobile .topbar .container{position:relative;flex-wrap:wrap;gap:.5rem}
+.security-mobile .topbar .brand{flex:1;min-width:0}
+.security-mobile .topbar .brand-mark{padding:.4rem .5rem}
+.security-mobile .topbar form{margin:0}
+.security-nav{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.security-nav .btn{white-space:normal;font-weight:600}
+.security-notifications summary{list-style:none;cursor:pointer;gap:.35rem}
+.security-notifications summary::-webkit-details-marker{display:none}
+.security-notification-panel{position:absolute;z-index:20;top:100%;right:.5rem;left:.5rem;max-height:70vh;overflow:auto;background:#fff;border:1px solid #dbe4e7;border-radius:.85rem;box-shadow:0 12px 36px rgba(20,44,59,.18)}
+.security-notification-panel .visitor-attention{border:0;box-shadow:none;margin-bottom:0!important}
+@media(max-width:420px){.security-mobile .topbar .brand{flex-basis:100%}.security-mobile .topbar .security-notifications{margin-right:auto}}

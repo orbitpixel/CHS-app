@@ -1,14 +1,17 @@
 <?php
 declare(strict_types=1);
 
-function page_header(string $title, string $brand='CHS App', ?array $user=null,bool $securityMobile=false): void {
+function page_header(string $title, string $brand='CHS App', ?array $user=null,bool $securityMobile=false,?array $notifications=null): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($title).' | '.esc($brand).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css"><script defer src="assets/jquery.min.js"></script><script defer src="assets/app.js"></script></head><body class="'.($securityMobile?'security-mobile':'').'">';
-    echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a><header class="topbar"><div class="container d-flex justify-content-between align-items-center py-3"><a class="brand" href="index.php"><span class="brand-mark">CHS</span><span>'.esc($brand).'</span></a>';
-    if ($user && (int)$user['is_platform_admin']===1) echo '<a class="btn btn-outline-primary btn-sm ms-auto me-3" href="admin.php">Administration</a>';
+    echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a><header class="topbar"><div class="container d-flex justify-content-between align-items-center py-3"><a class="brand" href="'.($securityMobile?'visitors.php':'index.php').'"><span class="brand-mark">CHS</span><span>'.esc($brand).'</span></a>';
+    if($securityMobile&&$notifications!==null){
+        echo '<details class="security-notifications"><summary class="btn btn-outline-primary btn-sm"><span>Notifications</span> <span id="visitor-notification-count" class="badge '.($notifications['count']?'text-bg-warning':'text-bg-secondary').'" aria-live="polite">'.esc($notifications['count']).'</span></summary><div class="security-notification-panel"><div id="visitor-attention" data-url="visitor-alerts.php">'.$notifications['html'].'</div><p id="visitor-alert-error" class="small text-danger px-3" role="status" hidden>Could not refresh notifications. Check your connection.</p></div></details>';
+    }
+    if ($user && !$securityMobile && (int)$user['is_platform_admin']===1) echo '<a class="btn btn-outline-primary btn-sm ms-auto me-3" href="admin.php">Administration</a>';
     if ($user) echo '<form action="logout.php" method="post"><input type="hidden" name="csrf" value="'.esc(csrf()).'"><button class="btn btn-outline-secondary btn-sm">Sign out</button></form>';
     echo '</div></header><main id="main" class="container py-5">';
 }
-function page_footer(): void { echo '</main><footer class="container text-secondary small py-4">CHS App &middot; Society management</footer></body></html>'; }
+function page_footer(bool $securityMobile=false): void { echo '</main>'.($securityMobile?'':'<footer class="container text-secondary small py-4">CHS App &middot; Society management</footer>').'</body></html>'; }
 function alert_list(array $errors): void {
     if (!$errors) return;
     echo '<div class="alert alert-danger" role="alert"><ul class="mb-0">';
