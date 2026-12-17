@@ -9,7 +9,7 @@ try { $user=current_user($db); }
 catch (Throwable $e) { fail_page('Application database unavailable.'); }
 if (!$user || (int)$user['is_platform_admin']!==1) fail_page('Access denied.',403);
 $errors=[];
-$roles=['society_admin','treasurer','committee','resident','security','maintenance'];
+$roles=['society_admin','treasurer','committee','resident','security','maintenance','manager'];
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     verify_csrf();
     try {
@@ -37,6 +37,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                     $stmt=$db->prepare('INSERT INTO chs_users(email,password_hash) VALUES(?,?)'); $stmt->execute([$email,password_hash($password,PASSWORD_DEFAULT)]);
                     $uid=$db->lastInsertId();
                 } else {
+                    $check=$db->prepare('SELECT staff_id FROM chs_staff_accounts WHERE user_id=?'); $check->execute([$existing['id']]);
+                    if ($check->fetchColumn()) throw new DomainException('Dedicated security accounts must be managed from Staff Management.');
                     if (!$existing['active']) throw new DomainException('Account inactive.');
                     if ($password!=='') throw new DomainException('Leave password blank when granting access to an existing user.');
                     $uid=$existing['id'];

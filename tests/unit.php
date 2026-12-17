@@ -17,4 +17,8 @@ check(!can_access(['roles'=>'security'],'residents'), 'security resident isolati
 check(!can_access(['roles'=>'resident'],'visitors'), 'resident visitor isolation');
 check(authorized_society([['id'=>1]],2)===null, 'tenant isolation');
 check(unit_label(['wing'=>'A','flat_number'=>'101'])==='A / 101','unit label');
-echo "11 unit checks passed.\n";
+check(can_access(['roles'=>'manager'],'staff'), 'manager staff access');
+check(can_access(['roles'=>'manager'],'visitors'), 'manager visitors access');
+check(!can_access(['roles'=>'manager'],'residents'), 'manager resident isolation');
+check(!can_access(['roles'=>'security'],'staff'), 'security staff isolation');
+echo "15 unit checks passed.\n";

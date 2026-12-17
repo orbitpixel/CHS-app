@@ -3,10 +3,11 @@ declare(strict_types=1);
 
 function current_user(PDO $db): ?array {
     if (!isset($_SESSION['user_id'])) return null;
-    $stmt = $db->prepare('SELECT id,email,is_platform_admin FROM chs_users WHERE id=? AND active=1');
+    $stmt = $db->prepare("SELECT u.id,u.email,u.is_platform_admin,a.generation AS staff_generation FROM chs_users u LEFT JOIN chs_staff_accounts a ON a.user_id=u.id LEFT JOIN chs_staff s ON s.id=a.staff_id WHERE u.id=? AND u.active=1 AND (a.staff_id IS NULL OR (s.status='active' AND s.staff_role='security'))");
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
-    if (!$user) unset($_SESSION['user_id'], $_SESSION['society_id']);
+    if ($user && $user['staff_generation']!==null && (string)$user['staff_generation']!==(string)($_SESSION['staff_generation']??'')) $user=null;
+    if (!$user) unset($_SESSION['user_id'], $_SESSION['society_id'], $_SESSION['staff_generation']);
     return $user ?: null;
 }
 function claim_login_attempt(PDO $db, array $config): bool {
@@ -33,7 +34,7 @@ function claim_login_attempt(PDO $db, array $config): bool {
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
 }
 function authenticate(PDO $db, string $email, string $password): ?array {
-    $stmt = $db->prepare('SELECT id,email,password_hash FROM chs_users WHERE email=? AND active=1');
+    $stmt = $db->prepare("SELECT u.id,u.email,u.password_hash,a.generation AS staff_generation FROM chs_users u LEFT JOIN chs_staff_accounts a ON a.user_id=u.id LEFT JOIN chs_staff s ON s.id=a.staff_id WHERE u.email=? AND u.active=1 AND (a.staff_id IS NULL OR (s.status='active' AND s.staff_role='security'))");
     $stmt->execute([strtolower(trim($email))]);
     $user = $stmt->fetch();
     // Fixed valid bcrypt hash makes missing accounts perform comparable work.
@@ -47,13 +48,14 @@ function authenticate(PDO $db, string $email, string $password): ?array {
 }
 function start_login(array $user): void {
     session_regenerate_id(true);
-    $_SESSION = ['user_id'=>(int)$user['id'],'login_at'=>time(),'csrf'=>bin2hex(random_bytes(32))];
+    $_SESSION = ['user_id'=>(int)$user['id'],'login_at'=>time(),'csrf'=>bin2hex(random_bytes(32)),'staff_generation'=>$user['staff_generation']??null];
 }
 function memberships(PDO $db, int $user): array {
     $stmt = $db->prepare("SELECT s.id,s.name,s.slug,s.timezone,s.currency,GROUP_CONCAT(r.role ORDER BY r.role SEPARATOR ',') AS roles
         FROM chs_memberships m JOIN chs_societies s ON s.id=m.society_id
         LEFT JOIN chs_membership_roles r ON r.membership_id=m.id
-        WHERE m.user_id=? AND m.status='active' AND s.status='active'
+        LEFT JOIN chs_staff_accounts sa ON sa.user_id=m.user_id LEFT JOIN chs_staff st ON st.id=sa.staff_id
+        WHERE m.user_id=? AND m.status='active' AND s.status='active' AND (sa.staff_id IS NULL OR (st.society_id=s.id AND st.status='active' AND st.staff_role='security' AND r.role='security'))
         GROUP BY s.id,s.name,s.slug,s.timezone,s.currency ORDER BY s.name");
     $stmt->execute([$user]);
     return $stmt->fetchAll();
@@ -70,5 +72,5 @@ function selected_society(PDO $db, array $user): ?array {
 function can_access(?array $society,string $page): bool {
     if (!$society) return false;
     $roles=array_map('trim',explode(',',(string)($society['roles']??'')));
-    return in_array('society_admin',$roles,true) || ($page==='visitors' && in_array('security',$roles,true));
+    return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors'],true)) || ($page==='visitors' && in_array('security',$roles,true));
 }

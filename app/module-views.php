@@ -52,7 +52,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $headers=['Wing / unit','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
     }elseif($module==='staff'){
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(choose('staff_role','Department',choices(['security','maintenance']),$r['staff_role']??'security')).col(field('shift','Shift (optional)',$r['shift']??'',80,false));
-        $headers=['Name','Phone','Department','Shift','Status','Actions'];
+        $headers=['Name','Phone','Department','Shift','Login account','Status','Actions'];
     }else{
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(field('email','Email (optional)',$r['email']??'',254,false,'email'));
         $headers=['Resident','Phone','Email','Current assignments','Status','Actions'];
@@ -62,9 +62,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $active=$x['status']==='active';
         $rows.='<tr>';
         if($module==='properties')$rows.=cell(unit_label($x)).cell(ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.badge_html($x['occupied']?'Occupied':'Vacant',(bool)$x['occupied']).'</td>';
-        elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']);
+        elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']).cell($x['login_email']??'Not created');
         else $rows.=cell($x['name']).cell($x['phone']).cell($x['email']).cell($x['assignments']);
-        $rows.='<td>'.badge_html(ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>'.($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').'</div></td></tr>';
+        $rows.='<td>'.badge_html(ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>'.($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Reset password'):'').'</div></td></tr>';
     }
  }
  echo panel_html($form);

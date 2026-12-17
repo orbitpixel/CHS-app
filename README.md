@@ -24,9 +24,18 @@ Private app/config/tests/docs directories contain Apache deny rules. For nonloca
 - Staff directory for security and maintenance, shift/contact, edit and status changes.
 - Property management: wing/flat, property type, area, unique units, ownership counts and occupied/vacant filters.
 - Resident profiles, ownership and occupancy assignments (multiple properties per resident and residents per flat), assignment history, and deactivation guards.
-- Role isolation: active society admin can access all modules; security can access visitors and active property labels only. Other roles do not get access to private operational records.
+- Role isolation: active society admin can access all modules; security can access visitors and active property labels only. Managers can access staff and visitor operations; other roles do not get access to private operational records.
 
-DB tables are created via PDO/InnoDB using idempotent DDL. Existing local data is not overwritten. Profile entries are separate from login accounts. This edition starts with a fresh MySQL/MariaDB database. Importing records from other systems requires a separate reviewed migration. Future modules (billing, complaints, notices, facility booking, financial reports), MFA, account recovery, complete audit and automated data retention remain out of scope.
+DB tables are created via PDO/InnoDB using idempotent DDL. Existing local data is not overwritten. Resident profiles are separate from login accounts. Security staff records can be linked to dedicated login accounts. This edition starts with a fresh MySQL/MariaDB database. Importing records from other systems requires a separate reviewed migration. Future modules (billing, complaints, notices, facility booking, financial reports), MFA, account recovery, complete audit and automated data retention remain out of scope.
+
+## Security staff logins
+
+- Sign in as an active society administrator or manager and open Staff Management.
+- On an active Security staff member, choose **Create login**. Enter a unique email and password, then confirm the password. Share credentials privately; passwords are hashed and never displayed.
+- The security account can sign in to the same login page and access only Visitor Management for its assigned society.
+- Use **Reset password** to invalidate existing sessions. Deactivating staff or transferring them out of Security also invalidates sessions and blocks sign-in until reactivated as Security.
+- A platform administrator can create a manager in Administration → Grant society membership → Manager. Managers can access Staff and Visitor Management only; they cannot grant memberships or access private resident/property modules.
+- Existing records are preserved: the new staff-account table and manager role are added automatically. Existing unlinked user accounts are not automatically linked; use a unique email for each new security login.
 
 ## Tests
 

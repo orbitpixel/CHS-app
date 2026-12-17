@@ -70,8 +70,14 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             $fields['society_id']=$sid;
             sql($db,'INSERT INTO '.$table.'('.implode(',',array_keys($fields)).') VALUES('.implode(',',array_fill(0,count($fields),'?')).')',array_values($fields));
         }else{
-            if(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetchColumn())status_error('Record not found.',404);
+            if($module==='staff'){
+                $db->beginTransaction();
+                $previous=sql($db,'SELECT staff_role FROM chs_staff WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn();
+                if(!$previous)throw new DomainException('Record not found.');
+                if($previous!==$fields['staff_role'])sql($db,'UPDATE chs_staff_accounts SET generation=generation+1 WHERE staff_id=?',[$id]);
+            }elseif(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetchColumn())status_error('Record not found.',404);
             sql($db,'UPDATE '.$table.' SET '.implode(',',array_map(fn($x)=>$x.'=?',array_keys($fields))).' WHERE id=? AND society_id=?',[...array_values($fields),$id,$sid]);
+            if($module==='staff')$db->commit();
         }
     }elseif($action==='status'){
         $id=id_field('id');$status=choice_field('record_status',['active','inactive']);
@@ -81,7 +87,10 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             $field=$module==='properties'?'unit_id':'resident_id';
             if(sql($db,'SELECT id FROM chs_unit_residents WHERE society_id=? AND '.$field.'=? AND ended_at IS NULL LIMIT 1 FOR UPDATE',[$sid,$id])->fetchColumn())throw new DomainException('End current assignments before deactivation.');
         }
-        if($module==='staff')sql($db,'UPDATE chs_staff SET status=?,updated_at=?,updated_by=? WHERE id=? AND society_id=?',[$status,$ts,$uid,$id,$sid]);
+        if($module==='staff'){
+            sql($db,'UPDATE chs_staff SET status=?,updated_at=?,updated_by=? WHERE id=? AND society_id=?',[$status,$ts,$uid,$id,$sid]);
+            if($status==='inactive')sql($db,'UPDATE chs_staff_accounts SET generation=generation+1 WHERE staff_id=?',[$id]);
+        }
         else sql($db,'UPDATE '.$table.' SET status=?,updated_at=? WHERE id=? AND society_id=?',[$status,$ts,$id,$sid]);
         $db->commit();
     }elseif($module==='residents'&&$action==='assign'){
@@ -108,7 +117,8 @@ function listing(PDO $db,string $module,int $sid): array {
     if($module==='properties'){
         $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
         $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
-    }elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
+    }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email';
+    elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
     $filter=is_string($_GET['status']??null)&&array_key_exists($_GET['status'],$filters)?$_GET['status']:'all';
     $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
     $num=max(1,min(100000,(int)($_GET['page']??1)));$offset=($num-1)*25;
