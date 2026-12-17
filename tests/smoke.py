@@ -66,6 +66,7 @@ request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="No
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Invalid Photo",phone="1234567890",unit_id=unit,purpose="guest"),400,photo=b"not an image")
 post("visitors","check_in",name="Linked Visitor",phone="1234567890",unit_id=unit,purpose="guest")
 vis=request("visitors.php?status=inside");assert "Linked Visitor" in vis and "A / 101" in vis
+assert "<td>admin@example.test</td>" in vis and "Checked in by" in vis
 vid=get_id(vis)
 photo_url="visitor-photo.php?id="+vid
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
@@ -132,7 +133,8 @@ assert 'id="visitor-photo-dialog"' in mobile and 'aria-label="Close photo"' in m
 token=csrf(mobile)
 post("visitors","check_in",400,name="Missing Phone",unit_id=unit,purpose="guest")
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Mobile Check-in",phone="1234567890",unit_id=unit,purpose="guest"),303,photo=png_fixture(),photo_field="visitor_camera")
-assert "Mobile Check-in" in request("visitors.php")
+mobile_card=re.search(r'<article class="visitor-card">.*?Mobile Check-in.*?</article>',request("visitors.php?q=Mobile+Check-in"),re.S).group(0)
+assert "Checked in by: <strong>Security Officer (security01)</strong>" in mobile_card
 guard_opener=opener
 old_date=subprocess.check_output(["php","tests/visitor-workflow.php","seed",vid],text=True).strip()
 assert "Linked Visitor" not in request("visitors.php?date=all")
@@ -147,10 +149,12 @@ assert "Overdue Delivery" not in request("visitor-alerts.php")
 opener=manager_opener;token=manager_token
 assert "Linked Visitor" in request("visitors.php?date="+old_date)
 assert "Linked Visitor" in request("visitors.php?date=all")
+assert "<td>Security Officer (security01)</td>" in request("visitors.php?date=all&q=Mobile+Check-in")
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
 request("visitor-alerts.php",expected=403)
 subprocess.check_call(["php","tests/visitor-workflow.php","restore",vid])
 post("staff","status",id=staff,record_status="inactive")
+assert "<td>Security Officer (security01)</td>" in request("visitors.php?date=all&q=Mobile+Check-in")
 opener=guard_opener
 request("visitors.php",expected=403)
 request(photo_url,expected=403)

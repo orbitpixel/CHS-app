@@ -138,7 +138,11 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
     [$table,$fields,$order,$filters]=$config[$module];
     $occupied="EXISTS(SELECT 1 FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.lives_here=1)";
     $columns='t.*';
-    if($module==='visitors')$columns.=', EXISTS(SELECT 1 FROM chs_visit_photos p WHERE p.visit_id=t.id AND p.society_id=t.society_id) AS has_photo';
+    if($module==='visitors'){
+        $columns.=', EXISTS(SELECT 1 FROM chs_visit_photos p WHERE p.visit_id=t.id AND p.society_id=t.society_id) AS has_photo';
+        // Preserve attribution even when a staff account is inactive; only names within this society are joined.
+        $columns.=", COALESCE((SELECT CONCAT(s.name,IF(n.username IS NULL,'',CONCAT(' (',n.username,')'))) FROM chs_staff_accounts a JOIN chs_staff s ON s.id=a.staff_id AND s.society_id=t.society_id LEFT JOIN chs_staff_usernames n ON n.staff_id=a.staff_id WHERE a.user_id=t.checked_in_by),(SELECT u.email FROM chs_users u WHERE u.id=t.checked_in_by)) AS checked_in_by_label";
+    }
     elseif($module==='properties'){
         $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
         $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
