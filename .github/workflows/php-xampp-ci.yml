@@ -3,16 +3,13 @@ on:
   push:
     branches: [xampp-php]
   pull_request:
-    paths: ['xampp/**', '.github/workflows/php-xampp-ci.yml']
+    branches: [xampp-php]
 permissions:
   contents: read
 jobs:
   php-mysql:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    defaults:
-      run:
-        working-directory: xampp
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
