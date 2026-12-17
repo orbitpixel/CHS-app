@@ -1,0 +1,87 @@
+"""Disposable local MySQL only. Never use real credentials or records."""
+import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request
+base="http://127.0.0.1:8099/"
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+cookies=http.cookiejar.CookieJar()
+opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies),NoRedirect())
+def request(path,data=None,expected=200):
+    req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
+    try: res=opener.open(req,timeout=15)
+    except urllib.error.HTTPError as exc: res=exc
+    with res:
+        body=res.read().decode()
+        assert res.code==expected,(path,res.code,expected,body[:300])
+        return body
+def get_id(body,name="id"):
+    return html.unescape(re.search(r'name="'+name+r'" value="([^"]+)"',body).group(1))
+def csrf(body): return get_id(body,"csrf")
+def login(email,password):
+    body=request("index.php")
+    request("index.php",dict(csrf=csrf(body),email=email,password=password),303)
+    return request("index.php")
+def post(page,action,expected=303,**fields):
+    return request(page+".php",dict(csrf=token,society_id=sid,action=action,**fields),expected)
+email="admin@example.test";password="Synthetic-Only!12345"
+initial=request("index.php")
+assert "Sign in" in initial and "Installation token" not in initial
+request("visitors.php",expected=403)
+request("index.php",dict(csrf=csrf(initial),email=email,password="wrong"),401)
+dash=login(email,password)
+assert "Synthetic Society" in dash and "Property Management" in dash
+token=csrf(dash);sid=get_id(dash,"society_id")
+request("select-society.php",dict(csrf=token,society_id=sid),303)
+# Properties, uniqueness, owner/occupancy history and linked visitors.
+post("properties","create",wing="A",flat_number="101",unit_type="flat",area_sqft="800")
+post("properties","create",409,wing="a",flat_number="101",unit_type="flat")
+props=request("properties.php?status=vacant");assert "A / 101" in props
+unit=get_id(props)
+post("residents","create",name="Test <Owner>",email="owner@example.test",phone="1234567890")
+res=request("residents.php");assert "Test &lt;Owner&gt;" in res
+resident=get_id(res)
+post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
+post("residents","assign",409,resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
+assert "A / 101" in request("properties.php?status=vacant")
+post("properties","status",400,id=unit,record_status="inactive")
+res=request("residents.php")
+aid=re.search(r'name="action" value="end_assignment"><input type="hidden" name="id" value="(\d+)"',res).group(1)
+post("residents","end_assignment",id=aid)
+post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="1")
+assert "A / 101" in request("properties.php?status=occupied")
+post("visitors","check_in",name="Linked Visitor",unit_id=unit,purpose="guest")
+vis=request("visitors.php?status=inside");assert "Linked Visitor" in vis and "A / 101" in vis
+vid=get_id(vis)
+post("visitors","check_out",id=vid)
+post("visitors","check_out",409,id=vid)
+post("properties","edit",id=unit,wing="B",flat_number="101",unit_type="flat")
+assert "A / 101" in request("visitors.php?status=departed")
+post("staff","create",name="Security Officer",staff_role="security",shift="Morning")
+staff=get_id(request("staff.php"))
+post("staff","edit",id=staff,name="Maintenance Officer",staff_role="maintenance",shift="Night")
+post("staff","status",id=staff,record_status="inactive")
+assert "Maintenance Officer" in request("staff.php?status=inactive")
+post("staff","status",id=staff,record_status="active")
+# CSRF and tenant isolation.
+request("visitors.php",dict(csrf="wrong",society_id=sid,action="check_in",name="Bad",destination="Gate",purpose="guest"),403)
+request("admin.php",dict(csrf=token,action="create_society",name="Other Society",slug="other",timezone="Asia/Kolkata",currency="INR"),303)
+other=re.search(r'<option value="(\d+)">Other Society</option>',request("admin.php")).group(1)
+request("admin.php",dict(csrf=token,action="grant_membership",email=email,password="",society_id=other,role="society_admin"),303)
+request("select-society.php",dict(csrf=token,society_id=other),303)
+assert "Maintenance Officer" not in request("staff.php")
+request("properties.php?edit="+unit,expected=404)
+request("visitors.php",dict(csrf=token,society_id=other,action="check_in",unit_id=unit,name="Foreign",purpose="guest"),400)
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",destination="Gate",name="Stale",purpose="guest"),409)
+request("select-society.php",dict(csrf=token,society_id=sid),303)
+request("admin.php",dict(csrf=token,action="grant_membership",email="guard@example.test",password="Synthetic-Guard!123",society_id=sid,role="security"),303)
+request("admin.php",dict(csrf=token,action="grant_membership",email="resident@example.test",password="Synthetic-Resident!123",society_id=sid,role="resident"),303)
+request("logout.php",dict(csrf=token),303)
+dash=login("guard@example.test","Synthetic-Guard!123")
+assert "Visitor Management" in dash and "Staff Management" not in dash
+request("staff.php",expected=403);request("residents.php",expected=403)
+assert "B / 101" in request("visitors.php")
+request("logout.php",dict(csrf=csrf(dash)),303)
+dash=login("resident@example.test","Synthetic-Resident!123")
+request("admin.php",expected=403);request("visitors.php",expected=403);request("properties.php",expected=403)
+request("logout.php",dict(csrf=csrf(dash)),303)
+assert "Sign in" in request("index.php")
+print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, CSRF.")

@@ -1,0 +1,52 @@
+name: PHP XAMPP CI
+on:
+  push:
+    branches: [xampp-php]
+  pull_request:
+    paths: ['xampp/**', '.github/workflows/php-xampp-ci.yml']
+permissions:
+  contents: read
+jobs:
+  php-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: xampp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql
+          coverage: none
+      - name: PHP syntax and unit tests
+        run: |
+          find app config public tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+          php -l index.php
+          php tests/unit.php
+          node --check public/assets/app.js
+      - name: Start native MySQL
+        run: |
+          sudo systemctl start mysql
+          SQL="CREATE DATABASE chs_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER 'chs_ci'@'localhost' IDENTIFIED BY 'ci-only-password'; GRANT ALL PRIVILEGES ON chs_ci.* TO 'chs_ci'@'localhost';"
+          if sudo mysql -e "SELECT 1" >/dev/null 2>&1; then sudo mysql -e "$SQL"; else mysql -uroot -proot -e "$SQL"; fi
+      - name: Disposable database HTTP tests
+        run: |
+          cat > config/config.local.php <<'PHP'
+          <?php return [
+            'db_host'=>'localhost','db_port'=>3306,'db_name'=>'chs_ci','db_user'=>'chs_ci','db_password'=>'ci-only-password',
+            'app_key'=>'ci-only-app-key-12345678901234567890','admin_email'=>'admin@example.test','admin_password'=>'Synthetic-Only!12345',
+            'society_name'=>'Synthetic Society','allow_local_http'=>true,'db_ssl_ca'=>'',
+          ];
+          PHP
+          php -S 127.0.0.1:8099 -t public > /tmp/chs-php-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f config/config.local.php' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8099/ >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 tests/smoke.py
+      - if: failure()
+        run: cat /tmp/chs-php-server.log || true
