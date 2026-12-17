@@ -22,8 +22,23 @@ function phone_field(): string {
     return $v;
 }
 function unit_label(array $v): string { return ($v['wing']!==''?$v['wing'].' / ':'').$v['flat_number']; }
+function floor_label(mixed $floor): string {
+    if($floor===null||$floor==='')return 'Not set';
+    $n=(int)$floor;
+    return $n===0?'Ground floor':($n<0?'Basement '.abs($n):'Floor '.$n);
+}
+function unit_option_label(array $v): string {
+    return unit_label($v).(($v['floor_no']??null)!==null?' ('.floor_label($v['floor_no']).')':'');
+}
+function property_floor_field(bool $required): ?int {
+    $raw=clean_field('floor_no',4,false);
+    if($raw===''&&!$required)return null;
+    $floor=filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>-99,'max_range'=>999]]);
+    if($floor===false)throw new DomainException('Enter a floor number from -99 to 999 (0 for ground; negative for basement).');
+    return $floor;
+}
 function active_units(PDO $db,int $sid): array {
-    return sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE society_id=? AND status='active' ORDER BY wing,flat_number",[$sid])->fetchAll();
+    return sql($db,"SELECT id,wing,floor_no,flat_number FROM chs_units WHERE society_id=? AND status='active' ORDER BY wing,floor_no IS NULL,floor_no,flat_number,id",[$sid])->fetchAll();
 }
 function status_error(string $message,int $status=409): never { fail_page($message,$status); }
 function mutation(PDO $db,string $module,int $sid,int $uid): void {
@@ -69,7 +84,8 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
         }elseif($module==='properties'){
             $area=clean_field('area_sqft',10,false);
             if($area!==''&&(!preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$area)||(float)$area<=0||(float)$area>1000000))throw new DomainException('Enter a positive area up to 1,000,000 sq ft.');
-            $fields=['wing'=>clean_field('wing',40,false),'flat_number'=>clean_field('flat_number',40),'unit_type'=>choice_field('unit_type',['flat','shop','other']),'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
+            $type=choice_field('unit_type',['flat','shop','other']);
+            $fields=['wing'=>clean_field('wing',40,$type==='flat'),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
             if($id===null)$fields['created_at']=$ts;
         }else{
             $email=strtolower(clean_field('email',254,false));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email.');
@@ -132,7 +148,7 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
     $config=[
         'visitors'=>['chs_visits',['visitor_name','phone','destination'],'checked_in_at DESC,id',['all'=>'1=1','inside'=>'checked_out_at IS NULL','departed'=>'checked_out_at IS NOT NULL']],
         'staff'=>['chs_staff',['name','phone','staff_role','shift'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]],
-        'properties'=>['chs_units',['wing','flat_number','unit_type'],'wing,flat_number,id',['all'=>'1=1','active'=>"t.status='active'",'inactive'=>"t.status='inactive'"]],
+        'properties'=>['chs_units',['wing','flat_number','unit_type'],'wing,floor_no IS NULL,floor_no,flat_number,id',['all'=>'1=1','active'=>"t.status='active'",'inactive'=>"t.status='inactive'"]],
         'residents'=>['chs_residents',['name','phone','email'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]]
     ];
     [$table,$fields,$order,$filters]=$config[$module];
@@ -152,7 +168,7 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
     $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
     $num=max(1,min(100000,(int)($_GET['page']??1)));$offset=($num-1)*25;
     $where='t.society_id=? AND '.$filters[$filter].' AND ('.implode(' OR ',array_map(fn($x)=>'LOCATE(LOWER(?),LOWER(t.'.$x.'))>0',$fields)).')';
-    $params=[$sid,...array_fill(0,count($fields),$search)];$date=null;$daily=null;
+    $params=[$sid,...array_fill(0,count($fields),$search)];$date=null;$daily=null;$wings=[];$floors=[];$wingFilter='';$floorFilter='';
     if($module==='visitors'){
         $requested=is_string($_GET['date']??null)?$_GET['date']:null;
         $restricted=security_only($society);
@@ -164,6 +180,15 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
             $daily=sql($db,'SELECT COUNT(*) FROM chs_visits WHERE society_id=? AND checked_in_at>=? AND checked_in_at<?',[$sid,$start,$end])->fetchColumn();
         }
     }
+    if($module==='properties'){
+        $wings=sql($db,"SELECT DISTINCT wing FROM chs_units WHERE society_id=? AND wing<>'' ORDER BY wing",[$sid])->fetchAll(PDO::FETCH_COLUMN);
+        $floors=sql($db,'SELECT DISTINCT floor_no FROM chs_units WHERE society_id=? AND floor_no IS NOT NULL ORDER BY floor_no',[$sid])->fetchAll(PDO::FETCH_COLUMN);
+        $requestedWing=is_string($_GET['wing_filter']??null)?$_GET['wing_filter']:'';
+        if(in_array($requestedWing,$wings,true)){$wingFilter=$requestedWing;$where.=' AND t.wing=?';$params[]=$wingFilter;}
+        $requestedFloor=is_string($_GET['floor_filter']??null)?$_GET['floor_filter']:'';
+        if($requestedFloor==='unset'){$floorFilter='unset';$where.=' AND t.floor_no IS NULL';}
+        elseif($requestedFloor!==''&&in_array($requestedFloor,array_map('strval',$floors),true)){$floorFilter=$requestedFloor;$where.=' AND t.floor_no=?';$params[]=(int)$floorFilter;}
+    }
     // Offset is a bounded integer, not direct user input.
     $rows=sql($db,'SELECT '.$columns.' FROM '.$table.' t WHERE '.$where.' ORDER BY '.$order.' LIMIT 26 OFFSET '.$offset,$params)->fetchAll();
     $total=sql($db,'SELECT COUNT(*) FROM '.$table.' WHERE society_id=? AND '.($module==='visitors'?'checked_out_at IS NULL':"status='active'"),[$sid])->fetchColumn();
@@ -173,5 +198,5 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
         $edit=$id?sql($db,'SELECT * FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetch():false;
         if(!$edit)status_error('Record not found.',404);
     }
-    return ['rows'=>array_slice($rows,0,25),'more'=>count($rows)>25,'page'=>$num,'total'=>$total,'filter'=>$filter,'filters'=>array_keys($filters),'search'=>$search,'edit'=>$edit,'date'=>$date,'daily'=>$daily];
+    return ['rows'=>array_slice($rows,0,25),'more'=>count($rows)>25,'page'=>$num,'total'=>$total,'filter'=>$filter,'filters'=>array_keys($filters),'search'=>$search,'edit'=>$edit,'date'=>$date,'daily'=>$daily,'wings'=>$wings,'floors'=>$floors,'wing_filter'=>$wingFilter,'floor_filter'=>$floorFilter];
 }

@@ -160,3 +160,14 @@ jQuery(function ($) {
   window.setInterval(refreshAlerts, 30000);
   document.addEventListener("visibilitychange", refreshAlerts);
 });
+
+/* Flats require an explicit wing and floor; shops/other units may leave them unset. */
+jQuery(function ($) {
+  const type = $("#unit_type");
+  if (!type.length) return;
+  function syncPropertyFields() {
+    $("#wing, #floor_no").prop("required", type.val() === "flat");
+  }
+  type.on("change", syncPropertyFields);
+  syncPropertyFields();
+});
