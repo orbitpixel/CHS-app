@@ -1,0 +1,8 @@
+Options -Indexes
+DirectoryIndex index.php
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+# Prevent access to repository metadata when cloned under htdocs.
+RedirectMatch 404 "(^|/)\.(git|github)(/|$)"

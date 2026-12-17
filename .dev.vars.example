@@ -1,6 +1,0 @@
-# Generate a unique, random authentication pepper (at least 32 characters).
-CHS_AUTH_PEPPER=
-# Fresh database only: first administrator signs in with these credentials.
-CHS_ADMIN_EMAIL=
-CHS_ADMIN_PASSWORD=
-CHS_SOCIETY_NAME=Housing Society

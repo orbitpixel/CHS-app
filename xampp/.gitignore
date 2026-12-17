@@ -1,5 +1,0 @@
-/config/config.local.php
-.env
-.env.*
-*.log
-.DS_Store
