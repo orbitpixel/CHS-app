@@ -1,5 +1,5 @@
 """Disposable local MySQL only. Never use real credentials or records."""
-import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request, struct, zlib
+import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request, struct, zlib, subprocess
 base="http://127.0.0.1:8099/"
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -9,7 +9,7 @@ def png_fixture():
     def chunk(kind,data):return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
     w,h=320,240
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\x40\x80\xa0"*w)*h))+chunk(b"IEND",b"")
-def request(path,data=None,expected=200,photo=None,raw=False):
+def request(path,data=None,expected=200,photo=None,raw=False,photo_field="visitor_photo"):
     if photo is None:
         req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
     else:
@@ -17,7 +17,7 @@ def request(path,data=None,expected=200,photo=None,raw=False):
         parts=[]
         for k,v in data.items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="visitor_photo"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n'.encode()+photo+b"\r\n")
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{photo_field}"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n'.encode()+photo+b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode())
         req=urllib.request.Request(base+path,data=b"".join(parts),headers={"Content-Type":"multipart/form-data; boundary="+boundary})
     try: res=opener.open(req,timeout=15)
@@ -62,9 +62,9 @@ aid=re.search(r'name="action" value="end_assignment"><input type="hidden" name="
 post("residents","end_assignment",id=aid)
 post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="1")
 assert "A / 101" in request("properties.php?status=occupied")
-request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="No Photo",unit_id=unit,purpose="guest"),400)
-request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Invalid Photo",unit_id=unit,purpose="guest"),400,photo=b"not an image")
-post("visitors","check_in",name="Linked Visitor",unit_id=unit,purpose="guest")
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="No Photo",phone="1234567890",unit_id=unit,purpose="guest"),400)
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Invalid Photo",phone="1234567890",unit_id=unit,purpose="guest"),400,photo=b"not an image")
+post("visitors","check_in",name="Linked Visitor",phone="1234567890",unit_id=unit,purpose="guest")
 vis=request("visitors.php?status=inside");assert "Linked Visitor" in vis and "A / 101" in vis
 vid=get_id(vis)
 photo_url="visitor-photo.php?id="+vid
@@ -89,7 +89,7 @@ request("admin.php",dict(csrf=token,action="grant_membership",email=email,passwo
 request("select-society.php",dict(csrf=token,society_id=other),303)
 assert "Maintenance Officer" not in request("staff.php")
 request("properties.php?edit="+unit,expected=404)
-request("visitors.php",dict(csrf=token,society_id=other,action="check_in",unit_id=unit,name="Foreign",purpose="guest"),400,photo=png_fixture())
+request("visitors.php",dict(csrf=token,society_id=other,action="check_in",unit_id=unit,name="Foreign",phone="1234567890",purpose="guest"),400,photo=png_fixture())
 request(photo_url,expected=404)
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",destination="Gate",name="Stale",purpose="guest"),409)
 request("select-society.php",dict(csrf=token,society_id=sid),303)
@@ -130,14 +130,31 @@ assert "B / 101" in mobile and 'class="security-mobile"' in mobile and 'capture=
 assert request(photo_url,raw=True).startswith(b"\xff\xd8")
 assert 'id="visitor-photo-dialog"' in mobile and 'aria-label="Close photo"' in mobile
 token=csrf(mobile)
-post("visitors","check_in",name="Mobile Check-in",unit_id=unit,purpose="guest")
+post("visitors","check_in",400,name="Missing Phone",unit_id=unit,purpose="guest")
+request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Mobile Check-in",phone="1234567890",unit_id=unit,purpose="guest"),303,photo=png_fixture(),photo_field="visitor_camera")
 assert "Mobile Check-in" in request("visitors.php")
 guard_opener=opener
+old_date=subprocess.check_output(["php","tests/visitor-workflow.php","seed",vid],text=True).strip()
+assert "Linked Visitor" not in request("visitors.php?date=all")
+assert "Linked Visitor" not in request("visitors.php?date="+old_date)
+request(photo_url,expected=404)
+alerts=request("visitor-alerts.php")
+assert "Overdue Delivery" in alerts and "Overdue Service" in alerts and "Overnight Guest" in alerts
+assert "Fresh Delivery" not in alerts and "Departed Service" not in alerts
+overdue_id=re.search(r'name="action" value="check_out"><input type="hidden" name="id" value="(\d+)"',alerts).group(1)
+post("visitors","check_out",id=overdue_id)
+assert "Overdue Delivery" not in request("visitor-alerts.php")
 opener=manager_opener;token=manager_token
+assert "Linked Visitor" in request("visitors.php?date="+old_date)
+assert "Linked Visitor" in request("visitors.php?date=all")
+assert request(photo_url,raw=True).startswith(b"\xff\xd8")
+request("visitor-alerts.php",expected=403)
+subprocess.check_call(["php","tests/visitor-workflow.php","restore",vid])
 post("staff","status",id=staff,record_status="inactive")
 opener=guard_opener
 request("visitors.php",expected=403)
 request(photo_url,expected=403)
+request("visitor-alerts.php",expected=403)
 request("index.php",dict(csrf=csrf(request("index.php")),email="security01",password="Synthetic-Guard!123"),401)
 opener=manager_opener
 post("staff","status",id=staff,record_status="active")

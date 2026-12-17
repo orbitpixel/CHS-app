@@ -31,13 +31,18 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
     $action=post_string('action'); $ts=time();
     if($module==='visitors'){
         if($action==='check_in'){
-            $name=clean_field('name',120);$phone=phone_field();$purpose=choice_field('purpose',['guest','delivery','service','other']);
+            $name=clean_field('name',120);$phone=phone_field();if($phone===''||strlen(preg_replace('/\D/','',$phone))<5)throw new DomainException('Enter a valid visitor phone number.');$purpose=choice_field('purpose',['guest','delivery','service','other']);
             $unit=post_string('unit_id')!==''?id_field('unit_id'):null;
             $destination=clean_field('destination',100,$unit===null);
             if($unit!==null&&$destination!=='')throw new DomainException('Choose a property or enter another destination, not both.');
             $timezone=sql($db,'SELECT timezone FROM chs_societies WHERE id=?',[$sid])->fetchColumn();
             if(!$timezone)throw new DomainException('Society unavailable.');
-            $photo=visitor_photo($_FILES['visitor_photo']??[],$ts,(string)$timezone);
+            $upload=$_FILES['visitor_photo']??[];$camera=$_FILES['visitor_camera']??[];
+            if(($camera['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){
+                if(($upload['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)throw new DomainException('Select or take one photo.');
+                $upload=$camera;
+            }
+            $photo=visitor_photo($upload,$ts,(string)$timezone);
             $db->beginTransaction();
             if($unit!==null){
                 $row=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE id=? AND society_id=? AND status='active' FOR UPDATE",[$unit,$sid])->fetch();
@@ -109,7 +114,21 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
         if(!sql($db,'UPDATE chs_unit_residents SET ended_at=?,ended_by=? WHERE id=? AND society_id=? AND ended_at IS NULL',[$ts,$uid,id_field('id'),$sid])->rowCount())status_error('Assignment not found or already ended.');
     }else throw new DomainException('Invalid action.');
 }
-function listing(PDO $db,string $module,int $sid): array {
+function visitor_day(string $timezone,?string $date=null): array {
+    $tz=new DateTimeZone($timezone);
+    $day=new DateTimeImmutable('today',$tz);
+    if($date!==null){
+        $candidate=DateTimeImmutable::createFromFormat('!Y-m-d',$date,$tz);
+        if($candidate&&$candidate->format('Y-m-d')===$date)$day=$candidate;
+    }
+    return [$day->format('Y-m-d'),$day->getTimestamp(),$day->modify('+1 day')->getTimestamp()];
+}
+function visitor_attention(PDO $db,int $sid,string $timezone): array {
+    [, $start]=visitor_day($timezone);
+    $cutoff=time()-3600;
+    return sql($db,"SELECT id,visitor_name,destination,purpose,checked_in_at, (purpose IN ('delivery','service') AND checked_in_at<=?) AS overdue FROM chs_visits WHERE society_id=? AND checked_out_at IS NULL AND (checked_in_at<? OR (purpose IN ('delivery','service') AND checked_in_at<=?)) ORDER BY overdue DESC,checked_in_at,id",[$cutoff,$sid,$start,$cutoff])->fetchAll();
+}
+function listing(PDO $db,string $module,int $sid,?array $society=null): array {
     $config=[
         'visitors'=>['chs_visits',['visitor_name','phone','destination'],'checked_in_at DESC,id',['all'=>'1=1','inside'=>'checked_out_at IS NULL','departed'=>'checked_out_at IS NOT NULL']],
         'staff'=>['chs_staff',['name','phone','staff_role','shift'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]],
@@ -129,8 +148,20 @@ function listing(PDO $db,string $module,int $sid): array {
     $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
     $num=max(1,min(100000,(int)($_GET['page']??1)));$offset=($num-1)*25;
     $where='t.society_id=? AND '.$filters[$filter].' AND ('.implode(' OR ',array_map(fn($x)=>'LOCATE(LOWER(?),LOWER(t.'.$x.'))>0',$fields)).')';
+    $params=[$sid,...array_fill(0,count($fields),$search)];$date=null;$daily=null;
+    if($module==='visitors'){
+        $requested=is_string($_GET['date']??null)?$_GET['date']:null;
+        $restricted=security_only($society);
+        if(!$restricted&&($requested==='all'||($requested===''&&isset($_GET['all_dates']))))$date='all';
+        else{
+            [$date,$start,$end]=visitor_day($society['timezone'],$restricted?null:$requested);
+            $where.=' AND t.checked_in_at>=? AND t.checked_in_at<?';
+            array_push($params,$start,$end);
+            $daily=sql($db,'SELECT COUNT(*) FROM chs_visits WHERE society_id=? AND checked_in_at>=? AND checked_in_at<?',[$sid,$start,$end])->fetchColumn();
+        }
+    }
     // Offset is a bounded integer, not direct user input.
-    $rows=sql($db,'SELECT '.$columns.' FROM '.$table.' t WHERE '.$where.' ORDER BY '.$order.' LIMIT 26 OFFSET '.$offset,[$sid,...array_fill(0,count($fields),$search)])->fetchAll();
+    $rows=sql($db,'SELECT '.$columns.' FROM '.$table.' t WHERE '.$where.' ORDER BY '.$order.' LIMIT 26 OFFSET '.$offset,$params)->fetchAll();
     $total=sql($db,'SELECT COUNT(*) FROM '.$table.' WHERE society_id=? AND '.($module==='visitors'?'checked_out_at IS NULL':"status='active'"),[$sid])->fetchColumn();
     $edit=null;
     if($module!=='visitors'&&isset($_GET['edit'])){
@@ -138,5 +169,5 @@ function listing(PDO $db,string $module,int $sid): array {
         $edit=$id?sql($db,'SELECT * FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetch():false;
         if(!$edit)status_error('Record not found.',404);
     }
-    return ['rows'=>array_slice($rows,0,25),'more'=>count($rows)>25,'page'=>$num,'total'=>$total,'filter'=>$filter,'filters'=>array_keys($filters),'search'=>$search,'edit'=>$edit];
+    return ['rows'=>array_slice($rows,0,25),'more'=>count($rows)>25,'page'=>$num,'total'=>$total,'filter'=>$filter,'filters'=>array_keys($filters),'search'=>$search,'edit'=>$edit,'date'=>$date,'daily'=>$daily];
 }

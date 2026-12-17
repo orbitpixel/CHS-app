@@ -45,3 +45,7 @@ main{flex:1}.topbar{background:#fff;border-bottom:1px solid #dbe4e7}.brand{displ
 .visitor-photo-full{display:block;max-width:100%;max-height:75vh;max-height:75dvh;object-fit:contain;height:auto;width:auto}
 body.visitor-photo-open{overflow:hidden}
 @media(max-width:575px){.visitor-photo-dialog{width:calc(100% - 1rem);max-width:calc(100% - 1rem)}.visitor-photo-modal-body{padding:.5rem}.visitor-photo-modal-header{padding:.75rem}.visitor-photo-full{max-height:78dvh}}
+
+.visitor-attention-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 0;border-top:1px solid #dbe4e7}
+.visitor-attention-item>div{min-width:0;overflow-wrap:anywhere}
+.visitor-attention-item form{flex-shrink:0}

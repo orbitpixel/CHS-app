@@ -1,6 +1,6 @@
 /* Progressive enhancement for regular application forms. */
 jQuery(function ($) {
-  $("form").on("submit", function () {
+  $(document).on("submit", "form", function () {
     $(this).find("button[type=submit], button:not([type])").prop("disabled", true);
   });
   // Restore buttons after back/forward cache navigation.
@@ -11,7 +11,17 @@ jQuery(function ($) {
 
 /* The native capture input opens the phone camera when supported; preview is local. */
 jQuery(function ($) {
-  $("#visitor_photo").on("change", function () {
+  const inputs = $("#visitor_photo, #visitor_camera");
+  const syncPhoto = function () {
+    inputs.each(function () { this.required = false; });
+    if (!inputs.toArray().some(input => input.files && input.files.length)) {
+      $("#visitor_photo").prop("required", true);
+    }
+  };
+  syncPhoto();
+  inputs.on("change", function () {
+    if (this.files && this.files.length) inputs.not(this).val("").each(function () { this.setCustomValidity(""); });
+    syncPhoto();
     const file = this.files && this.files[0];
     const preview = $("#visitor-photo-preview");
     preview.prop("hidden", true).removeAttr("src");
@@ -81,4 +91,50 @@ jQuery(function ($) {
     if (trigger && document.contains(trigger)) trigger.focus();
     trigger = null;
   });
+});
+
+/* Keep the check-in form intact when the notification queue changes. */
+jQuery(function ($) {
+  const destination = $("#destination");
+  const property = $("#unit_id");
+  if (destination.length && property.length) {
+    const syncDestination = function () {
+      const other = !property.val();
+      destination.prop("required", other).prop("disabled", !other).closest(".mb-3").toggle(other);
+    };
+    property.on("change", syncDestination);
+    syncDestination();
+  }
+
+  const region = document.getElementById("visitor-attention");
+  if (!region) return;
+  const error = document.getElementById("visitor-alert-error");
+  let busy = false;
+  let lastHtml = region.innerHTML;
+  async function refreshAlerts() {
+    if (busy || document.hidden || region.contains(document.activeElement)) return;
+    busy = true;
+    try {
+      const response = await fetch(region.dataset.url, {cache: "no-store", credentials: "same-origin"});
+      if (!response.ok) throw new Error("Notification request failed");
+      const log = document.getElementById("security-visitor-log");
+      if (log && response.headers.get("X-CHS-Visit-Date") !== log.dataset.date) {
+        log.hidden = true;
+        document.getElementById("visitor-day-changed").hidden = false;
+      }
+      const html = await response.text();
+      if (!html.startsWith('<section class="panel p-3 mb-4 visitor-attention">')) throw new Error("Unexpected response");
+      if (html !== lastHtml && !region.contains(document.activeElement)) {
+        region.innerHTML = html;
+        lastHtml = html;
+      }
+      error.hidden = true;
+    } catch (_) {
+      error.hidden = false;
+    } finally {
+      busy = false;
+    }
+  }
+  window.setInterval(refreshAlerts, 30000);
+  document.addEventListener("visibilitychange", refreshAlerts);
 });

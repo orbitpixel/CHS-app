@@ -16,7 +16,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     catch(PDOException $e){if($db->inTransaction())$db->rollBack();if($e->getCode()==='23000'){http_response_code(409);$errors[]='Duplicate or invalid record. Check the property number or existing assignment.';}else{error_log('CHS module database error: '.$e->getCode());fail_page('Could not save changes.');}}
 }
 try{
-    $d=listing($db,$module,$sid);$units=in_array($module,['visitors','residents'],true)?active_units($db,$sid):[];
+    $d=listing($db,$module,$sid,$society);if($module==='visitors'&&security_only($society))$d['attention']=visitor_attention($db,$sid,$society['timezone']);$units=in_array($module,['visitors','residents'],true)?active_units($db,$sid):[];
     $profiles=[];$assignments=[];$assignPage=1;$assignMore=false;$residentFilter='';
     if($module==='residents'){
         $profiles=sql($db,"SELECT id,name FROM chs_residents WHERE society_id=? AND status='active' ORDER BY name,id",[$sid])->fetchAll();
