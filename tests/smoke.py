@@ -123,7 +123,10 @@ assert "Maintenance Officer" in request("staff.php?status=inactive")
 post("staff","status",id=staff,record_status="active")
 # CSRF and tenant isolation.
 request("visitors.php",dict(csrf="wrong",society_id=sid,action="check_in",name="Bad",destination="Gate",purpose="guest"),403)
-request("admin.php",dict(csrf=token,action="create_society",name="Other Society",slug="other",timezone="Asia/Kolkata",currency="INR"),303)
+assert "Create society" not in request("admin.php")
+request("admin.php",dict(csrf=token,action="create_society",name="Other Society",slug="other",timezone="Asia/Kolkata",currency="INR"),400)
+assert "Other Society" not in request("admin.php")
+subprocess.check_call(["php","tests/society-fixture.php"])
 other=re.search(r'<option value="(\d+)">Other Society</option>',request("admin.php")).group(1)
 request("admin.php",dict(csrf=token,action="grant_membership",email=email,password="",society_id=other,role="society_admin"),303)
 request("select-society.php",dict(csrf=token,society_id=other),303)
@@ -1178,12 +1181,26 @@ opener=fresh_session()
 request("asset-register.php",expected=303,location="index.php")
 print("Asset register, warranty, vendor links, filters and society isolation passed.")
 
-# Society branding is private per society and only editable by its administrator.
+# Society profile and branding are private per society and editable by admin or manager.
+# Recreate missing profile table on a database with existing records.
+subprocess.check_call(["php","tests/society-fixture.php","legacy-profile"])
 opener=notice_admin
 settings_url="society-settings.php"
 logo_url="society-logo.php?id="+sid
 logo_page=request(settings_url)
 assert "Society Settings" in logo_page and "Default CHS branding" in logo_page
+assert "Government registration number" in logo_page and "Application identifier" in logo_page
+profile_fields=dict(csrf=csrf(logo_page),society_id=sid,action="save_profile",name="Configured Test Society",registration_number="PUNE/CHS/TEST-001",address="Test Street\nTest Building",city="Pune",state="Maharashtra",postal_code="411001",phone="+91 98765 43210",email="society@example.test",contact_person="Test Secretary")
+request(settings_url,dict(profile_fields,csrf="wrong"),403)
+request(settings_url,dict(profile_fields,society_id=other),409)
+request(settings_url,dict(profile_fields,email="invalid"),400)
+request(settings_url,dict(profile_fields,phone="abcde"),400)
+request(settings_url,dict(profile_fields,name=""),400)
+assert "Configured Test Society" not in request("index.php")
+request(settings_url,profile_fields,303)
+profile_page=request(settings_url)
+assert all(x in profile_page for x in ["Configured Test Society","PUNE/CHS/TEST-001","Test Street","Test Building","Maharashtra","411001","+91 98765 43210","society@example.test","Test Secretary","main-society"])
+assert "Configured Test Society" in request("index.php") and "main-society" in request("flat-owners.php")
 assert "society-brand-logo" not in request("index.php")
 request(logo_url,expected=404)
 logo_fields=dict(csrf=csrf(logo_page),society_id=sid,action="upload")
@@ -1200,12 +1217,17 @@ replacement=png_fixture(b"\x10\x20\x30")
 request(settings_url,logo_fields,303,photo=replacement,photo_field="logo")
 assert request(logo_url,raw=True)==replacement
 opener=facility_manager
-request(settings_url,expected=403)
-request(settings_url,dict(logo_fields,csrf=csrf(request("index.php"))),403,photo=logo,photo_field="logo")
+manager_settings=request(settings_url)
+assert "PUNE/CHS/TEST-001" in manager_settings and "Society Settings" in request("index.php")
+manager_profile=dict(profile_fields,csrf=csrf(manager_settings),phone="+91 99999 88888")
+request(settings_url,manager_profile,303)
+assert "+91 99999 88888" in request(settings_url)
+request(settings_url,dict(logo_fields,csrf=csrf(request("index.php"))),303,photo=replacement,photo_field="logo")
 assert request(logo_url,raw=True)==replacement
 request("society-logo.php?id="+other,expected=403)
 opener=facility_owner
 request(settings_url,expected=403)
+request(settings_url,dict(profile_fields,csrf=csrf(request("owner.php"))),403)
 assert 'class="society-brand-logo" src="'+logo_url+'"' in request("owner.php")
 assert 'class="society-brand-logo" src="'+logo_url+'"' in request("billing.php")
 assert request(logo_url,raw=True)==replacement
@@ -1217,17 +1239,19 @@ request(settings_url,expected=403)
 assert request(logo_url,raw=True)==replacement
 opener=notice_admin
 request("select-society.php",dict(csrf=ct,society_id=other),303)
-assert "Default CHS branding" in request(settings_url)
+other_settings=request(settings_url)
+assert "Default CHS branding" in other_settings and "PUNE/CHS/TEST-001" not in other_settings and "Other Society" in other_settings
 assert 'class="society-brand-logo" src="'+logo_url+'"' not in request("index.php")
 request(settings_url,dict(logo_fields,action="remove"),409)
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "+91 99999 88888" in request(settings_url)
 request(settings_url,dict(logo_fields,action="remove"),303)
 assert "Default CHS branding" in request(settings_url)
 request(logo_url,expected=404)
 opener=fresh_session()
 request(logo_url,expected=403)
 request(settings_url,expected=303,location="index.php")
-print("Society logo upload, replacement, removal, role permissions and society isolation passed.")
+print("Society profile settings, logo management, removed creation route, role permissions and society isolation passed.")
 
 # Management can enter a new flat when registering a verified owner on their behalf.
 opener=facility_manager

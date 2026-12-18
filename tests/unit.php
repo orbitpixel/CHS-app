@@ -80,7 +80,9 @@ check(asset_warranty('2027-01-18','2026-12-18','2027-01-17')[0]==='Covered','war
 
 require_once APP_ROOT.'/app/society-logo.php';
 check(can_manage_society_logo(['roles'=>'society_admin,manager']), 'society admin can edit logo');
-check(!can_manage_society_logo(['roles'=>'manager']), 'manager cannot edit logo');
+check(can_manage_society_logo(['roles'=>'manager']), 'manager can edit settings and logo');
+check(!can_manage_society_logo(['roles'=>'security']), 'security cannot edit settings');
+check(!can_manage_society_logo(['roles'=>'flat_owner']), 'owner cannot edit settings');
 check(!can_manage_society_logo(null), 'no selected society cannot edit logo');
 check(str_contains(society_logo_mark(null),'brand-mark'), 'default branding');
 check(str_contains(society_logo_mark(['id'=>12,'has_logo'=>1]),'society-logo.php?id=12'), 'society logo branding');

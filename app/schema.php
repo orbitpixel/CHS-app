@@ -37,6 +37,7 @@ function create_schema(PDO $db): void {
     foreach (vendor_schema() as $sql) $db->exec($sql);
     foreach (asset_schema() as $sql) $db->exec($sql);
     foreach (society_logo_schema() as $sql) $db->exec($sql);
+    foreach (society_profile_schema() as $sql) $db->exec($sql);
 }
 function validate_install(array $values): array {
     $errors = [];
@@ -84,7 +85,7 @@ function application_name(PDO $db): string {
 }
 
 function ensure_schema(PDO $db): void {
-    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments','chs_notices','chs_notice_attachments','chs_notice_reads','chs_facilities','chs_facility_bookings','chs_facility_events','chs_parking_spaces','chs_parking_claims','chs_parking_assignments','chs_parking_charges','chs_parking_payments','chs_finance_vouchers','chs_finance_attachments','chs_tax_settings','chs_tax_output','chs_tax_expenses','chs_tax_movements','chs_vendors','chs_vendor_contracts','chs_vendor_contract_docs','chs_vendor_invoices','chs_vendor_invoice_docs','chs_vendor_payments','chs_assets','chs_society_logos'] as $table) {
+    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments','chs_notices','chs_notice_attachments','chs_notice_reads','chs_facilities','chs_facility_bookings','chs_facility_events','chs_parking_spaces','chs_parking_claims','chs_parking_assignments','chs_parking_charges','chs_parking_payments','chs_finance_vouchers','chs_finance_attachments','chs_tax_settings','chs_tax_output','chs_tax_expenses','chs_tax_movements','chs_vendors','chs_vendor_contracts','chs_vendor_contract_docs','chs_vendor_invoices','chs_vendor_invoice_docs','chs_vendor_payments','chs_assets','chs_society_logos','chs_society_profiles'] as $table) {
         if (!table_exists($db,$table)) { create_schema($db); break; }
     }
     // Append roles without changing any existing ENUM positions or memberships.
@@ -242,6 +243,24 @@ function society_logo_schema():array {
         "CREATE TABLE IF NOT EXISTS chs_society_logos (
             society_id BIGINT UNSIGNED PRIMARY KEY, mime_type ENUM('image/png','image/jpeg') NOT NULL,
             file_bytes MEDIUMBLOB NOT NULL, updated_at BIGINT NOT NULL, updated_by BIGINT UNSIGNED NOT NULL,
+            FOREIGN KEY(society_id) REFERENCES chs_societies(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ];
+}
+
+function society_profile_schema():array {
+    return [
+        "CREATE TABLE IF NOT EXISTS chs_society_profiles (
+            society_id BIGINT UNSIGNED PRIMARY KEY,
+            registration_number VARCHAR(120) NOT NULL DEFAULT '',
+            address VARCHAR(1000) NOT NULL DEFAULT '',
+            city VARCHAR(120) NOT NULL DEFAULT '',
+            state VARCHAR(120) NOT NULL DEFAULT '',
+            postal_code VARCHAR(20) NOT NULL DEFAULT '',
+            phone VARCHAR(32) NOT NULL DEFAULT '',
+            email VARCHAR(254) NOT NULL DEFAULT '',
+            contact_person VARCHAR(120) NOT NULL DEFAULT '',
+            updated_at BIGINT NOT NULL, updated_by BIGINT UNSIGNED NOT NULL,
             FOREIGN KEY(society_id) REFERENCES chs_societies(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ];
