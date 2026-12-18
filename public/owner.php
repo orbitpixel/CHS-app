@@ -28,9 +28,12 @@ if(!$ready){
 }
 echo '<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Flat owner navigation">';
 foreach($views as $key=>$label)echo '<a class="btn '.($view===$key?'btn-primary':'btn-outline-primary').'" href="owner.php?view='.$key.'"'.($view===$key?' aria-current="page"':'').'>'.esc($label).'</a>';
-echo '<a class="btn btn-outline-primary" href="billing.php">Maintenance bills</a><a class="btn btn-outline-primary" href="complaints.php">Complaints</a><a class="btn btn-outline-primary" href="notices.php">Notice board</a><a class="btn btn-outline-primary" href="facilities.php">Facility booking</a></nav><h1 class="h2 fw-bold">'.esc($views[$view]).'</h1><p class="text-secondary">'.esc($o['society_name']).' · '.esc(unit_option_label($o)).'</p>';
+echo '<a class="btn btn-outline-primary" href="billing.php">Maintenance bills</a><a class="btn btn-outline-primary" href="complaints.php">Complaints</a><a class="btn btn-outline-primary" href="notices.php">Notice board</a><a class="btn btn-outline-primary" href="facilities.php">Facility booking</a><a class="btn btn-outline-primary" href="parking.php">My parking</a></nav><h1 class="h2 fw-bold">'.esc($views[$view]).'</h1><p class="text-secondary">'.esc($o['society_name']).' · '.esc(unit_option_label($o)).'</p>';
 alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if($view==='family')render_owner_family($o,owner_details($db,(int)$o['id']),true);
-elseif($view==='vehicles')render_owner_vehicles($o,true);
+elseif($view==='vehicles'){
+    render_owner_vehicles($o,true);
+    echo panel_html('<h2 class="h5 fw-bold">Parking numbers</h2><p>Submit your existing number for management verification.</p><form method="post" action="parking.php">'.tokens((int)$o['society_id'],'claim').'<div class="row g-2">'.col(choose('vehicle_type','Parking type',['car'=>'Open car parking','bike'=>'Common bike parking'],'car')).col(field('parking_number','Parking number','',50,true)).col(field('vehicle_registration','Vehicle registration (optional)','',30,false)).'</div>'.submit_button('Submit parking number').'</form><a class="btn btn-outline-primary mt-2" href="parking.php">View parking assignments and charges</a>');
+}
 elseif($view==='tenants')render_owner_tenants($o,owner_details($db,(int)$o['id']),true);
 page_footer();

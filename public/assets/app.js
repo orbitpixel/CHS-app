@@ -217,3 +217,22 @@ jQuery(function () {
   document.addEventListener("visibilitychange", checkSession);
   window.addEventListener("pageshow", checkSession);
 });
+
+/* Show only the current tenants belonging to the selected flat owner. */
+jQuery(function ($) {
+  const owner = $("#owner_id");
+  const tenant = $("#tenant_id");
+  const options = tenant.find("option[data-parking-owner]");
+  if (!owner.length || !options.length) return;
+  function filterParkingTenants() {
+    const selected = String(owner.val() || "");
+    options.each(function () {
+      const allowed = this.dataset.parkingOwner === selected;
+      this.hidden = !allowed;
+      this.disabled = !allowed;
+      if (!allowed && this.selected) tenant.val("");
+    });
+  }
+  owner.on("change", filterParkingTenants);
+  filterParkingTenants();
+});
