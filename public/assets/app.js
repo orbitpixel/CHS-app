@@ -168,9 +168,6 @@ jQuery(function ($) {
   function syncPropertyFields() {
     const isFlat = type.val() === "flat";
     $("#wing, #floor_no").prop("required", isFlat);
-    const createForm = $("#property-create-form");
-    createForm.find("[data-property-direct-fields]").prop({ hidden: isFlat, disabled: isFlat });
-    createForm.find("[data-property-flat-flow]").prop("hidden", !isFlat);
   }
   type.on("change", syncPropertyFields);
   syncPropertyFields();
@@ -299,4 +296,72 @@ jQuery(function ($) {
     if(notices.open){notices.open=false;trigger.focus();}
     else if(mobile.matches&&header.dataset.menuOpen==="true"){setMenu(false);toggle.focus();}
   });
+});
+
+/* Refresh the society-scoped approval notification without reloading forms. */
+jQuery(function () {
+  const alert = document.getElementById("admin-owner-alert");
+  if (!alert) return;
+  const badge = alert.querySelector(".admin-approval-count");
+  const status = document.getElementById("admin-owner-alert-status");
+  let busy = false;
+  async function refresh() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const response = await fetch(alert.dataset.url, { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (String(data.society_id) !== alert.dataset.societyId || !Number.isSafeInteger(data.count) || data.count < 0) return;
+      badge.textContent = data.count > 99 ? "99+" : String(data.count);
+      badge.hidden = data.count === 0;
+      alert.setAttribute("aria-label", "Pending owner approvals: " + data.count);
+      if (status.textContent !== data.count + " pending owner approvals") status.textContent = data.count + " pending owner approvals";
+    } catch (_) {
+      // Keep the last successful count; the approval queue remains accessible.
+    } finally {
+      busy = false;
+    }
+  }
+  window.setInterval(refresh, 15000);
+  document.addEventListener("visibilitychange", refresh);
+});
+
+
+// The catalog is supplied by the server; filters only show matching configured flats.
+jQuery(function () {
+  const picker = document.getElementById("owner-flat-picker");
+  if (!picker) return;
+  const wing = picker.querySelector("#wing");
+  const floor = picker.querySelector("#floor_no");
+  const flat = picker.querySelector("#flat_number");
+  const rows = JSON.parse(picker.dataset.flats);
+  const initialFloor = floor.value;
+  const initialFlat = flat.value;
+  function fill(select, prompt, items, selected) {
+    select.replaceChildren(new Option(prompt, ""));
+    for (const [value, label] of items) select.add(new Option(label, value));
+    if (items.some(([value]) => value === selected)) select.value = selected;
+    select.disabled = items.length === 0;
+  }
+  function floorLabel(n) {
+    return n === 0 ? "Ground floor" : n < 0 ? "Basement " + Math.abs(n) : "Floor " + n;
+  }
+  function flats(selected = "") {
+    const values = wing.value && floor.value !== "" ? [...new Set(rows.filter(r => String(r.wing) === wing.value && String(r.floor_no) === floor.value).map(r => String(r.flat_number)))] : [];
+    values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    fill(flat, "Select flat", values.map(v => [v, v]), selected);
+    // Disabled dependent fields cannot validate a form. Keep required prompts enabled when empty.
+    flat.disabled = false;
+  }
+  function floors(selected = "", selectedFlat = "") {
+    const values = wing.value ? [...new Set(rows.filter(r => String(r.wing) === wing.value).map(r => Number(r.floor_no)))] : [];
+    values.sort((a,b) => a-b);
+    fill(floor, "Select floor", values.map(n => [String(n), floorLabel(n)]), selected);
+    floor.disabled = false;
+    flats(selectedFlat);
+  }
+  wing.addEventListener("change", () => floors());
+  floor.addEventListener("change", () => flats());
+  floors(initialFloor, initialFlat);
 });

@@ -228,3 +228,8 @@ body.visitor-photo-open{overflow:hidden}
  .owner-notifications{position:static}
  .owner-notification-panel{top:calc(100% + .4rem);right:.75rem;left:.75rem;width:auto}
 }
+
+/* Persistent management notification, visible throughout the workspace. */
+.admin-approval-alert{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:38px;min-height:38px;padding:.35rem .5rem}
+.admin-approval-count{position:absolute;top:-.4rem;right:-.4rem;border:2px solid #fff;border-radius:99px;font-size:.7rem;line-height:1}
+.admin-approval-count[hidden]{display:none!important}

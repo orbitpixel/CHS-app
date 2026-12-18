@@ -99,8 +99,7 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             $area=clean_field('area_sqft',10,false);
             if($area!==''&&(!preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$area)||(float)$area<=0||(float)$area>1000000))throw new DomainException('Enter a positive area up to 1,000,000 sq ft.');
             $type=choice_field('unit_type',['flat','shop','other']);
-            if($id===null&&$type==='flat')throw new DomainException('Register a flat through Resident Management → Flat owners, or let the owner register it.');
-            $fields=['wing'=>clean_field('wing',40,false),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
+            $fields=['wing'=>clean_field('wing',40,$type==='flat'),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
             if($id===null)$fields['created_at']=$ts;
         }else{
             $email=strtolower(clean_field('email',254,false));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email.');

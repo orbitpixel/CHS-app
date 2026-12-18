@@ -80,9 +80,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     $fields='';
     if($module==='properties'){
         $wingList='<datalist id="property-wings">';foreach($d['wings'] as $wing)$wingList.='<option value="'.esc($wing).'"></option>';$wingList.='</datalist>';
-        $isFlat=$editing&&($r['unit_type']??'')==='flat';
-        $typeField=col(choose('unit_type','Type',(!$editing||$isFlat?['flat'=>'Flat']:[])+['shop'=>'Shop','other'=>'Others'],$r['unit_type']??'shop'));
-        $fields=col(field('wing','Wing / building',$r['wing']??'',40,false,'text','list="property-wings" placeholder="A, B, C..."').$wingList).col(field('floor_no','Floor number',$r['floor_no']??'',4,$isFlat,'number','min="-99" max="999" step="1" aria-describedby="floor-help"').'<p id="floor-help" class="form-text mt-n2">0 = ground floor, -1 = basement 1. Required for flats.</p>').col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
+        $isFlat=!$editing||($r['unit_type']??'')==='flat';
+        $typeField=col(choose('unit_type','Type',(!$editing||$isFlat?['flat'=>'Flat']:[])+['shop'=>'Shop','other'=>'Others'],$r['unit_type']??'flat'));
+        $fields=col(field('wing','Wing / building',$r['wing']??'',40,$isFlat,'text','list="property-wings" placeholder="A, B, C..."').$wingList).col(field('floor_no','Floor number',$r['floor_no']??'',4,$isFlat,'number','min="-99" max="999" step="1" aria-describedby="floor-help"').'<p id="floor-help" class="form-text mt-n2">0 = ground floor, -1 = basement 1. Required for flats.</p>').col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
         $headers=['Wing','Floor','Flat / unit no.','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
     }elseif($module==='staff'){
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(choose('staff_role','Department',choices(['security','maintenance']),$r['staff_role']??'security')).col(field('shift','Shift (optional)',$r['shift']??'',80,false));
@@ -91,13 +91,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(field('email','Email (optional)',$r['email']??'',254,false,'email'));
         $headers=['Resident','Phone','Email','Current assignments','Status','Actions'];
     }
-    if($module==='properties'&&$editing)$fields=$typeField.$fields;
+    if($module==='properties')$fields=$typeField.$fields;
     $form='<h2 class="h5 fw-bold">'.($editing?'Edit ':'Add ').$noun.'</h2><form method="post" action="'.$path.'">'.tokens($sid,$editing?'edit':'create',$r['id']??null).'<div class="row g-2">'.$fields.'</div>'.submit_button($editing?'Save changes':'Add '.$noun).($editing?' '.link_button($path,'Cancel','btn-outline-secondary'):'').'</form>';
-    if($module==='properties'){
-        if(!$editing){
-            $form='<h2 class="h5 fw-bold">Add '.$noun.'</h2><form method="post" action="'.$path.'" id="property-create-form">'.tokens($sid,'create').'<div class="row g-2">'.$typeField.'</div><div data-property-flat-flow class="mb-3"><p class="form-text">Register flats through verified owner registration, where the flat number and owner details are recorded together.</p>'.link_button('flat-owners.php?status=all&new=1#add-flat-owner','Continue to flat owner registration','btn-primary').'</div><fieldset data-property-direct-fields class="border-0 p-0 m-0"><div class="row g-2">'.$fields.'</div>'.submit_button('Add '.$noun).'</fieldset></form>';
-        }
-    }
+    if($module==='properties'&&!$editing)$form='<p class="text-secondary">Add each flat with its wing, floor and flat number. Residents can select active flats from this list when registering.</p>'.$form;
     foreach($d['rows'] as $x){
         $active=$x['status']==='active';$pending=$module==='properties'&&$x['status']==='pending_registration';
         $rows.='<tr>';

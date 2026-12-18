@@ -1,5 +1,5 @@
 """Disposable local MySQL only. Never use real credentials or records."""
-import html, http.cookiejar, re, urllib.error, urllib.parse, urllib.request, struct, zlib, subprocess
+import html, http.cookiejar, json, re, urllib.error, urllib.parse, urllib.request, struct, zlib, subprocess
 base="http://127.0.0.1:8099/"
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -58,16 +58,15 @@ assert 'data-dashboard-metric="flats">0<' in dash
 token=csrf(dash);sid=re.search(r'<option value="(\d+)">Synthetic Society</option>',request("admin.php")).group(1)
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
-# Existing inventory can predate owner registration. New flat creation through
-# Property Management itself is no longer allowed.
+# Management configures active flats before owner registration.
 property_form=request("properties.php")
-assert '<option value="flat">Flat</option>' in property_form
-assert '<option value="shop" selected>Shop</option>' in property_form
+assert '<option value="flat" selected>Flat</option>' in property_form
+assert '<option value="shop">Shop</option>' in property_form
 assert '<option value="other">Others</option>' in property_form
-assert 'flat-owners.php?status=all&amp;new=1#add-flat-owner' in property_form
+assert 'Residents can select active flats' in property_form
 assert '<details id="add-flat-owner" open>' in request("flat-owners.php?status=all&new=1")
+post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
 post("properties","create",400,wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
-subprocess.check_call(["php","tests/property-registration-fixture.php","A","1","101","800"])
 subprocess.check_call(["php","tests/property-registration-fixture.php","legacy-status"])
 props=request("properties.php?status=vacant");assert "<td>A</td><td>Floor 1</td><td>101</td>" in props
 assert 'aria-label="Society navigation"' not in props
@@ -260,6 +259,14 @@ assert "This email already belongs to a login" in try_signup("admin@example.test
 registration_form=request("register-owner.php")
 assert "Synthetic Society" in registration_form and "SNCHS" in registration_form
 assert 'name="society_code"' not in registration_form
+assert all('<select class="form-select" name="'+key+'"' in registration_form for key in ['wing','floor_no','flat_number'])
+catalog=json.loads(html.unescape(re.search(r'data-flats="([^"]+)"',registration_form).group(1)))
+assert any(x['wing']=='B' and str(x['floor_no'])=='1' and x['flat_number']=='101' for x in catalog)
+assert all(x['flat_number']!='B01' for x in catalog)
+assert "Select a registered flat" in try_signup("unknown-flat@example.test","Z","999")
+subprocess.check_call(["php","tests/owner-test-reset.php"])
+registration_form=request("register-owner.php")
+
 assert all(x in registration_form for x in ['name="bike_count"','name="family_name_0"','name="tenant_document_0"','name="parking_number_0"','enctype="multipart/form-data"'])
 # A partially filled family row must roll back the owner/account and permit retry.
 request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="ROLLBACK",floor_no="1",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
@@ -276,7 +283,7 @@ request("billing.php",expected=403)
 request("complaints.php",expected=403)
 request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
-request("flat-owners.php",expected=403);request("visitors.php",expected=403)
+request("flat-owners.php",expected=403);request("visitors.php",expected=403);request("owner-approval-alerts.php",expected=403)
 # Retrying a pending registration cannot change identity, create a new flat,
 # or replace the already submitted application.
 opener=fresh_session()
@@ -285,7 +292,10 @@ assert "No duplicate application was created" in request("index.php")
 opener=manager_opener;token=manager_token
 assert "ROLLBACK" not in request("properties.php?status=all")
 assert "DUPLICATE-RETRY" not in request("properties.php?status=all")
+assert "<td>999</td>" not in request("properties.php?status=all")
 queue=request("flat-owners.php")
+assert 'aria-label="Pending owner approvals: 1"' in queue
+assert json.loads(request("owner-approval-alerts.php"))=={"society_id":int(sid),"count":1}
 assert "Owner A" in queue and "· SNCHS" in queue
 assert 'aria-label="Owner approval status"' in queue and "Pending approval" in queue
 assert "Owner A" in request("flat-owners.php?status=all&q=owner-a%40example.test")
@@ -305,6 +315,7 @@ request(signup_doc,expected=403)
 opener=manager_opener
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve"),400)
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve",verified="yes"),303)
+assert json.loads(request("owner-approval-alerts.php"))["count"]==0
 opener=owner_a
 dashboard=request("owner.php")
 assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
@@ -344,6 +355,7 @@ assert all(value in detail for value in ["Family &lt;Member&gt;",'name="bike_cou
 assert all(x in detail for x in ['owner-summary-badge--approved','href="#edit-owner-details"','id="edit-owner-details"','Parking assignments and charges','Revoke owner access'])
 assert 'href="#review-owner-application"' not in detail
 assert request(docurl,raw=True)==pdf
+request("properties.php",dict(csrf=manager_token,society_id=sid,action="create",wing="C",floor_no="1",flat_number="101",unit_type="flat"),303)
 opener=fresh_session();owner_b=opener
 pending=signup_owner("owner-b@example.test","Owner B","C Wing","101")
 request("properties.php",expected=403)
@@ -357,9 +369,8 @@ assert "Owner A" in request("flat-owners.php?status=approved")
 oid_b=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
 pending_detail=request("flat-owners.php?id="+oid_b)
 new_unit=re.search(r'properties.php\?edit=(\d+)',pending_detail).group(1)
-assert "Pending registration" in request("properties.php?status=pending_registration")
-assert "C / 101" not in request("visitors.php")
-request("properties.php",dict(csrf=manager_token,society_id=sid,action="status",id=new_unit,record_status="active"),400)
+assert "C / 101" in request("visitors.php")
+assert json.loads(request("owner-approval-alerts.php"))["count"]==1
 # Manager can correct submitted identifiers before approval.
 request("properties.php",dict(csrf=manager_token,society_id=sid,action="edit",id=new_unit,wing="C",floor_no="1",flat_number="102",unit_type="flat"),303)
 assert "C / 102" in request("flat-owners.php?id="+oid_b)
@@ -382,6 +393,7 @@ request("flat-owners.php?id="+oid_c,dict(csrf=manager_token,society_id=sid,id=oi
 opener=fresh_session();ad=login(email,password);adtoken=csrf(ad)
 request("select-society.php",dict(csrf=adtoken,society_id=sid),303)
 assert "Example Tenant" in request("flat-owners.php?id="+oid)
+assert json.loads(request("owner-approval-alerts.php"))["society_id"]==int(sid)
 assert request(docurl,raw=True)==pdf
 request("select-society.php",dict(csrf=adtoken,society_id=other),303)
 request(docurl,expected=404);request("flat-owners.php?id="+oid,expected=404)
