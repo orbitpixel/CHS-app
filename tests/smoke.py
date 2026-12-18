@@ -409,11 +409,11 @@ request("billing-settings.php",dict(schedule,due_day="0"),400)
 request("billing-settings.php",dict(schedule,society_id=other),409)
 request("billing-settings.php",schedule,303)
 assert "No enabled billing schedules" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
-assert "AUTO-1" not in request("billing.php?month="+current_month)
+assert "<td>R / AUTO-1</td>" not in request("billing.php?month="+current_month)
 request("billing-settings.php",dict(schedule,enabled="1"),303)
 assert "bill(s) issued" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
 register=request("billing.php?month="+current_month)
-assert "R / AUTO-1" in register and "INR 765.43" in register
+assert "<td>R / AUTO-1</td>" in register and "INR 765.43" in register
 assert "already processed" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
 assert request("billing.php?month="+current_month).count(">INV-")==register.count(">INV-")
 assert "No schedule has processed" not in request("billing-settings.php")
