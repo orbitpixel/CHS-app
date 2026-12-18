@@ -45,11 +45,12 @@ function register_owner(PDO $db):void {
             throw $e;
         }
         $uid=(int)$db->lastInsertId();
-        sql($db,'INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,created_at) VALUES(?,?,?,?,?,?,?)',[$uid,$unit['society_id'],$unit['id'],$name,$phone,$email,time()]);
+        sql($db,'INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,bike_count,car_count,created_at) VALUES(?,?,?,?,?,?,?,?,?)',[$uid,$unit['society_id'],$unit['id'],$name,$phone,$email,registration_count('bike_count'),registration_count('car_count'),time()]);
+        save_registration_household($db,(int)$db->lastInsertId(),(int)$unit['society_id']);
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
-function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool $linkExisting=false):void {
+function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool $linkExisting=false,bool $useApplicantCounts=false):void {
     if(!in_array($action,['approve','reject','revoke'],true))throw new DomainException('Invalid action.');
     $db->beginTransaction();
     try{
@@ -65,7 +66,10 @@ function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool
                 if($existing['user_id']!==null||!$linkExisting)throw new DomainException('This flat already has an approved owner record. Confirm linking if it has no login.');
                 $email=sql($db,'SELECT email FROM chs_users WHERE id=?',[$o['user_id']])->fetchColumn();
                 if($existing['contact_email']!==''&&strcasecmp($existing['contact_email'],(string)$email)!==0)throw new DomainException('The applicant email does not match the existing owner record. Verify the details before linking.');
-                // A pending applicant has no household data. Preserve the existing owner record and its data.
+                // Transfer submitted household records before deleting the pending profile.
+                // Keep existing records and attachments intact; exact matching rows are reconciled.
+                merge_registration_household($db,$sid,$id,(int)$existing['id']);
+                if($useApplicantCounts)sql($db,'UPDATE chs_flat_owners SET bike_count=?,car_count=? WHERE id=?',[$o['bike_count'],$o['car_count'],$existing['id']]);
                 sql($db,"DELETE FROM chs_flat_owners WHERE id=? AND society_id=? AND status='pending'",[$id,$sid]);
                 sql($db,'UPDATE chs_flat_owners SET user_id=?,contact_email=?,reviewed_by=?,reviewed_at=? WHERE id=? AND society_id=?',[$o['user_id'],$email,$reviewer,time(),$existing['id'],$sid]);
                 $id=(int)$existing['id'];
@@ -76,6 +80,7 @@ function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool
         }elseif($action==='revoke'){
             sql($db,"UPDATE chs_memberships SET status='inactive' WHERE user_id=? AND society_id=?",[$o['user_id'],$sid]);
         }
+        if($action==='reject')sql($db,"UPDATE chs_parking_claims SET status='rejected',reviewed_at=?,reviewed_by=? WHERE owner_id=? AND society_id=? AND status='pending'",[time(),$reviewer,$id,$sid]);
         $status=['approve'=>'approved','reject'=>'rejected','revoke'=>'revoked'][$action];
         sql($db,'UPDATE chs_flat_owners SET status=?,reviewed_at=?,reviewed_by=? WHERE id=? AND society_id=?',[$status,time(),$reviewer,$id,$sid]);
         $db->commit();
@@ -84,6 +89,64 @@ function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool
 function owner_count(string $name):int {
     $v=filter_var(post_string($name),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>999]]);
     if($v===false)throw new DomainException('Enter a vehicle count from 0 to 999.');return $v;
+}
+function registration_count(string $name):int {
+    return array_key_exists($name,$_POST)?owner_count($name):0;
+}
+const OWNER_REGISTRATION_ROWS=10;
+function registration_rows(string $prefix):array {
+    $rows=[];
+    for($i=0;$i<OWNER_REGISTRATION_ROWS;$i++){
+        $fields=match($prefix){
+            'family'=>['name','relationship'],
+            'tenant'=>['name','phone','email','start_date','end_date'],
+            'parking'=>['number','registration'],
+        };
+        $entered=false;
+        foreach($fields as $f)if(post_string($prefix.'_'.$f.'_'.$i)!=='')$entered=true;
+        if($prefix==='tenant'&&($_FILES['tenant_document_'.$i]['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)$entered=true;
+        if($entered)$rows[]=$i;
+    }
+    return $rows;
+}
+function save_registration_household(PDO $db,int $id,int $sid):void {
+    foreach(registration_rows('family') as $i)
+        sql($db,'INSERT INTO chs_owner_family(owner_id,name,relationship,created_at) VALUES(?,?,?,?)',[$id,clean_field('family_name_'.$i,120),clean_field('family_relationship_'.$i,60),time()]);
+    foreach(registration_rows('tenant') as $i){
+        $name=clean_field('tenant_name_'.$i,120);$phone=clean_field('tenant_phone_'.$i,32);
+        if(!preg_match('/^[+0-9() .-]{5,32}$/D',$phone)||strlen(preg_replace('/\D/','',$phone))<5)throw new DomainException('Enter a valid tenant phone number.');
+        $email=strtolower(clean_field('tenant_email_'.$i,254,false));
+        if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid tenant email address.');
+        $start=owner_date('tenant_start_date_'.$i);$end=owner_date('tenant_end_date_'.$i,true);
+        if($end!==null&&$end<$start)throw new DomainException('Tenancy end date must not precede start date.');
+        sql($db,'INSERT INTO chs_owner_tenants(owner_id,name,phone,email,start_date,end_date,created_at) VALUES(?,?,?,?,?,?,?)',[$id,$name,$phone,$email,$start,$end,time()]);
+        $tenant=(int)$db->lastInsertId();$file=$_FILES['tenant_document_'.$i]??[];
+        if(($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)save_owner_document($db,$tenant,'rent_agreement',owner_upload($file));
+    }
+    foreach(registration_rows('parking') as $i){
+        $type=choice_field('parking_type_'.$i,['car','bike']);
+        $number=strtoupper(clean_field('parking_number_'.$i,50));
+        $vehicle=strtoupper(clean_field('parking_registration_'.$i,30,false));
+        if(!preg_match('/^[A-Z0-9][A-Z0-9 .\/_-]{0,49}$/D',$number)||($vehicle!==''&&!preg_match('/^[A-Z0-9 -]+$/D',$vehicle)))throw new DomainException('Enter a valid parking number and vehicle registration.');
+        if(sql($db,"SELECT id FROM chs_parking_claims WHERE owner_id=? AND vehicle_type=? AND parking_number=? AND status='pending'",[$id,$type,$number])->fetchColumn())throw new DomainException('Do not enter the same parking number twice.');
+        sql($db,'INSERT INTO chs_parking_claims(society_id,owner_id,vehicle_type,parking_number,vehicle_registration,created_at) VALUES(?,?,?,?,?,?)',[$sid,$id,$type,$number,$vehicle,time()]);
+    }
+}
+function merge_registration_household(PDO $db,int $sid,int $from,int $to):void {
+    foreach(sql($db,'SELECT * FROM chs_owner_family WHERE owner_id=?',[$from])->fetchAll() as $row){
+        $duplicate=sql($db,'SELECT id FROM chs_owner_family WHERE owner_id=? AND name=? AND relationship=?',[$to,$row['name'],$row['relationship']])->fetchColumn();
+        if($duplicate)sql($db,'DELETE FROM chs_owner_family WHERE id=?',[$row['id']]);
+        else sql($db,'UPDATE chs_owner_family SET owner_id=? WHERE id=?',[$to,$row['id']]);
+    }
+    foreach(sql($db,'SELECT * FROM chs_owner_tenants WHERE owner_id=?',[$from])->fetchAll() as $row){
+        $duplicate=sql($db,'SELECT id FROM chs_owner_tenants WHERE owner_id=? AND name=? AND phone=? AND email=? AND start_date=? AND end_date <=> ?',[$to,$row['name'],$row['phone'],$row['email'],$row['start_date'],$row['end_date']])->fetchColumn();
+        if($duplicate){
+            sql($db,'UPDATE chs_tenant_documents SET tenant_id=? WHERE tenant_id=?',[$duplicate,$row['id']]);
+            sql($db,'DELETE FROM chs_owner_tenants WHERE id=?',[$row['id']]);
+        }else sql($db,'UPDATE chs_owner_tenants SET owner_id=? WHERE id=?',[$to,$row['id']]);
+    }
+    // Keep all parking requests and their history. They still require separate assignment.
+    sql($db,'UPDATE chs_parking_claims SET owner_id=? WHERE owner_id=? AND society_id=?',[$to,$from,$sid]);
 }
 function owner_date(string $name,bool $optional=false):?string {
     $v=post_string($name);if($v===''&&$optional)return null;
@@ -171,6 +234,6 @@ function create_managed_owner(PDO $db,int $sid,int $reviewer):int {
             sql($db,"INSERT INTO chs_membership_roles(membership_id,role) VALUES(?,'flat_owner')",[$mid]);
         }
         sql($db,"INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,status,bike_count,car_count,created_at,reviewed_at,reviewed_by) VALUES(?,?,?,?,?,?,'approved',?,?,?,?,?)",[$uid,$sid,$unitId,$name,$phone,$email,owner_count('bike_count'),owner_count('car_count'),time(),time(),$reviewer]);
-        $id=(int)$db->lastInsertId();$db->commit();return $id;
+        $id=(int)$db->lastInsertId();save_registration_household($db,$id,$sid);$db->commit();return $id;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }

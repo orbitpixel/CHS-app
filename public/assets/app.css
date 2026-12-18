@@ -137,3 +137,5 @@ body.visitor-photo-open{overflow:hidden}
 
 /* Keep all accounting report tabs visible through responsive wrapping. */
 .finance-tabs .nav-link{white-space:nowrap}
+
+.owner-register-wrap{max-width:860px}

@@ -39,7 +39,7 @@ page_header($owner?'My Parking':'Parking Management',application_name($db),$user
 <?php else:
 $args=[$sid];$scope=' WHERE a.society_id=?';if($oid!==null){$scope.=' AND a.owner_id=?';$args[]=$oid;}
 $assignments=sql($db,'SELECT a.*,s.parking_number,s.vehicle_type FROM chs_parking_assignments a JOIN chs_parking_spaces s ON s.id=a.space_id AND s.society_id=a.society_id'.$scope.' ORDER BY a.released_at IS NOT NULL,a.id DESC',$args)->fetchAll();
-$claims=sql($db,'SELECT a.*,o.name,u.wing,u.flat_number FROM chs_parking_claims a JOIN chs_flat_owners o ON o.id=a.owner_id AND o.society_id=a.society_id JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id'.$scope." ORDER BY a.status='pending' DESC,a.id DESC",$args)->fetchAll();
+$claims=sql($db,'SELECT a.*,o.name,u.wing,u.flat_number FROM chs_parking_claims a JOIN chs_flat_owners o ON o.id=a.owner_id AND o.society_id=a.society_id JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id'.$scope." AND o.status IN ('approved','revoked') ORDER BY a.status='pending' DESC,a.id DESC",$args)->fetchAll();
 $charges=sql($db,'SELECT a.*,COALESCE((SELECT SUM(p.amount_minor) FROM chs_parking_payments p WHERE p.charge_id=a.id AND p.society_id=a.society_id AND p.reversed_at IS NULL),0) paid_minor FROM chs_parking_charges a'.$scope.' ORDER BY a.period_start DESC,a.id DESC',$args)->fetchAll();
 if($owner): ?>
 <section class="card panel p-4 mb-4"><h2 class="h4">Add your parking number</h2><p class="text-secondary">Enter your car parking or common bike parking number. Management verifies the number before allocating it or setting charges.</p>

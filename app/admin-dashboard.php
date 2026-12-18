@@ -14,7 +14,7 @@ function admin_dashboard_data(PDO $db,array $society):array {
     $complaints=$count("SELECT COUNT(*) FROM chs_complaints WHERE society_id=? AND status IN ('open','in_progress')",[$sid]);
     $notices=$count("SELECT COUNT(*) FROM chs_notices WHERE society_id=? AND status='published' AND starts_on<=? AND (expires_on IS NULL OR expires_on>=?)",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d')]);
     $bookings=$count("SELECT COUNT(*) FROM chs_facility_bookings WHERE society_id=? AND status='pending' AND (booking_date>? OR (booking_date=? AND starts_at>?))",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d'),(new DateTimeImmutable('now',$zone))->format('H:i:s')]);
-    $parking=$count("SELECT COUNT(*) FROM chs_parking_claims WHERE society_id=? AND status='pending'",[$sid]);
+    $parking=$count("SELECT COUNT(*) FROM chs_parking_claims c JOIN chs_flat_owners o ON o.id=c.owner_id AND o.society_id=c.society_id WHERE c.society_id=? AND c.status='pending' AND o.status='approved'",[$sid]);
     $assetAttention=$count("SELECT COUNT(*) FROM chs_assets WHERE society_id=? AND status IN ('under_repair','out_of_service')",[$sid]);
     $expiring=$count("SELECT COUNT(*) FROM chs_vendor_contracts WHERE society_id=? AND terminated_at IS NULL AND ends_on>=? AND ends_on<=?",[$sid,$day->format('Y-m-d'),$day->modify('+30 days')->format('Y-m-d')]);
     $staff=$count("SELECT COUNT(*) FROM chs_staff WHERE society_id=? AND status='active'",[$sid]);
