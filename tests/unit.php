@@ -63,4 +63,9 @@ check($members[0]['paid']===0&&$members[0]['billed']===20000,'reversal restores 
 foreach(finance_table('balance',$ledger,$totals,$members,'2025-04-01','2025-04-30')['rows'] as $r)if($r[0]==='Difference')check($r[3]===0,'balance sheet balances');
 foreach(finance_table('trial',$ledger,$totals,$members,'2025-04-01','2025-04-30')['rows'] as $r)if($r[0]==='Total')check($r[3]===$r[4],'trial balances');
 check(finance_decimal(-123)==='-1.23','negative accounting CSV amounts');
+$settings=['enabled'=>1,'maintenance_gate'=>'threshold','threshold_minor'=>750000,'rates_json'=>json_encode(['maintenance'=>1800,'parking'=>1800])];
+check(tax_total(tax_calculate($settings,'maintenance',['maintenance'=>750000]))===0,'approved threshold equality');
+check(tax_total(tax_calculate($settings,'maintenance',['maintenance'=>900000]))===162000,'configured full base and split');
+check(tax_total(tax_calculate($settings,'parking',['parking'=>10000]))===1800,'separate parking rate');
+check(tax_total(tax_calculate(array_replace($settings,['enabled'=>0]),'parking',['parking'=>10000]))===0,'disabled tax unchanged');
 echo "Unit checks passed.\n";

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/owners.php';
+require_once __DIR__.'/tax.php';
 
 const BILL_CHARGES=['maintenance'=>'Maintenance','parking'=>'Parking','sinking'=>'Sinking fund','repair'=>'Repair fund','other'=>'Other charge'];
 const BILL_METHODS=['cash'=>'Cash','cheque'=>'Cheque','bank_transfer'=>'Bank transfer','upi'=>'UPI'];
@@ -47,14 +48,15 @@ function bill_issue(PDO $db,array $society,int $uid):int {
 }
 // The caller holds a transaction and the society row lock.
 function bill_issue_locked(PDO $db,array $society,int $uid,string $period,string $due,?int $unit,array $amounts,string $other):int {
-    $sid=(int)$society['id'];$total=array_sum($amounts);
+    $sid=(int)$society['id'];$quote=tax_quote($db,$society,'maintenance',array_combine(['maintenance','bill_parking','sinking','repair','other'],$amounts));$total=array_sum($amounts)+tax_total($quote);
         $units=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat'".($unit===null?'':' AND id=?').' ORDER BY id FOR UPDATE',$unit===null?[$sid]:[$sid,$unit])->fetchAll();
         if(!$units)throw new DomainException('No matching active flats.');
         $count=0;
         foreach($units as $u){
             if(sql($db,'SELECT id FROM chs_bills WHERE society_id=? AND unit_id=? AND period_start=?',[$sid,$u['id'],$period])->fetchColumn())continue;
             $owner=sql($db,"SELECT id,name FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' FOR UPDATE",[$sid,$u['id']])->fetch();
-            sql($db,'INSERT INTO chs_bills(society_id,unit_id,owner_id,flat_label,owner_name,period_start,due_date,currency,maintenance_minor,parking_minor,sinking_minor,repair_minor,other_minor,other_label,total_minor,issued_at,issued_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',array_merge([$sid,$u['id'],$owner['id']??null,unit_label($u),$owner['name']??'',$period,$due,$society['currency']],$amounts,[$other,$total,time(),$uid]));
+            $issued=time();sql($db,'INSERT INTO chs_bills(society_id,unit_id,owner_id,flat_label,owner_name,period_start,due_date,currency,maintenance_minor,parking_minor,sinking_minor,repair_minor,other_minor,other_label,total_minor,issued_at,issued_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',array_merge([$sid,$u['id'],$owner['id']??null,unit_label($u),$owner['name']??'',$period,$due,$society['currency']],$amounts,[$other,$total,$issued,$uid]));
+            tax_snapshot($db,$sid,'maintenance',(int)$db->lastInsertId(),$quote,$issued);
             $count++;
         }
     return $count;

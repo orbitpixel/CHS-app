@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,7 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -847,7 +847,7 @@ assert any(r["Invoice"]=="PK-"+cids[ci] and r["Outstanding"]=="250.00" for r in 
 assert any(r["Account"]=="Electricity" and r["Amount"]=="125.50" for r in report("income"))
 request("finance.php?year=9999",expected=400)
 opener=facility_owner
-request("finance.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
+request("finance.php",expected=403);request("tax.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
 opener=facility_manager
 reverse=dict(csrf=csrf(request(vurl)),society_id=sid,action="reverse",reason="Correction of expense")
 request(vurl,reverse,303)
@@ -864,3 +864,65 @@ assert "Electricity fixture" in request(vurl)
 opener=fresh_session()
 request("finance.php",expected=303,location="index.php");request(aurl,expected=403)
 print("Financial posting, vouchers, attachments, reports, balance equations, CSV safety, reversal and role isolation passed.")
+
+# GST opt-in, immutable bill tax snapshots, input credit and withholding, tax ledger.
+opener=facility_manager
+taxpage=request("tax.php")
+assert "Disabled" in taxpage
+tt=csrf(taxpage)
+settings=dict(csrf=tt,society_id=sid,action="settings",enabled="1",gstin="27ABCDE1234F1Z5",legal_name="Synthetic RWA",address="Synthetic address",state_code="27",sac="999598",maintenance_gate="threshold",threshold="7500",confirmed="yes",rate_maintenance="18",rate_bill_parking="0",rate_sinking="0",rate_repair="0",rate_other="0",rate_parking="18")
+request("tax.php",dict(settings,confirmed=""),400)
+request("tax.php",dict(settings,state_code="29"),400)
+request("tax.php",settings,303)
+assert "Enabled" in request("tax.php")
+# Use a distinct billing period to avoid overwriting existing bills.
+txperiod="2028-01"
+basebill=dict(charge,csrf=csrf(request("billing.php")),period=txperiod,due_date="2028-01-31",maintenance="9000",parking="0",sinking="0",repair="0",other="0")
+request("billing.php",basebill,303)
+request("billing.php",basebill,303)
+txregister=request("billing.php?month="+txperiod)
+tid=re.search(r'billing.php\?id=(\d+)',txregister).group(1)
+txurl="billing.php?id="+tid
+txinvoice=request(txurl)
+assert all(x in txinvoice for x in ["27ABCDE1234F1Z5","CGST","SGST","810.00","10,620.00"])
+assert "27ABCDE1234F1Z5" not in request(bill_url)
+# Taxed parking charge at current month's configured rate.
+pp=request("parking.php")
+b2=re.search(r'<option value="(\d+)">B-2 · Common bike parking</option>',pp).group(1)
+parking_post("assign",space_id=b2,**dict(common,claim_id="",rate="100",owner_id=managed_id))
+parking_post("generate",month=pmonth,due_date=pday)
+txcsv=list(csv.DictReader(io.StringIO(request("tax.php?month="+pmonth+"&export=csv"))))
+assert any(row["Reference"]=="INV-"+tid and row["CGST"]=="810.00" for row in txcsv)
+assert any(row["Type"]=="Output" and row["Base / gross INR"]=="100.00" and row["SGST"]=="9.00" for row in txcsv)
+# Expense gross 1180, eligible ITC 180, TDS 100: net bank 1080, expense 1000.
+expurl="finance-voucher.php?kind=expense"
+fp=request(expurl)
+taxexpense=dict(csrf=csrf(fp),society_id=sid,action="create",kind="expense",account="repairs",fund="bank",amount="1180",entry_date=pday,party="Synthetic vendor",description="GST repair fixture",reference_no="INV-TAX",request_key=get_id(fp,"request_key"),cgst="90",sgst="90",igst="0",itc_cgst="90",itc_sgst="90",itc_igst="0",tds="100",supplier_gstin="27ABCDE1234F1Z5",tax_reference="GST-TEST",tds_section="Test section",tax_confirmed="yes")
+request(expurl,dict(taxexpense,itc_cgst="91"),400)
+request(expurl,taxexpense,303)
+txvoucher=next(r for r in report("vouchers") if r["Description"]=="GST repair fixture")
+assert "1,080.00" in request("finance-voucher.php?id="+txvoucher["Voucher"][2:])
+journal=report("journal")
+assert any(r["Reference"]=="INV-"+tid and r["Credit account"]=="Output CGST payable" and r["Amount"]=="810.00" for r in journal)
+assert any(r["Reference"]==txvoucher["Voucher"] and r["Credit account"]=="TDS payable" and r["Amount"]=="100.00" for r in journal)
+assert any(r["Reference"]==txvoucher["Voucher"] and r["Debit account"]=="Eligible input CGST" and r["Amount"]=="90.00" for r in journal)
+tp=request("tax.php")
+move=dict(csrf=csrf(tp),society_id=sid,action="movement",kind="remittance",tax_head="tds",amount="100",entry_date=pday,reference_no="Challan fixture",request_key=get_id(tp,"request_key"),confirmed="yes")
+request("tax.php",move,303);request("tax.php",move,303)
+assert any(r["Debit account"]=="TDS payable" and r["Credit account"]=="Bank" and r["Amount"]=="100.00" for r in report("journal"))
+assert len([r for r in report("journal") if "Challan fixture" in r["Narration"]])==1
+for row in report("trial"):
+    if row["Account"]=="Total": assert Decimal(row["Debit balance"])==Decimal(row["Credit balance"])
+for row in report("balance"):
+    if row["Section"]=="Difference": assert Decimal(row["Amount"])==0
+request("tax.php",dict(settings,enabled="0"),303)
+assert "Disabled" in request("tax.php") and "10,620.00" in request(txurl)
+opener=facility_owner
+request("tax.php",expected=403)
+assert "810.00" in request(txurl)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+assert "Synthetic RWA" not in request("tax.php")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Synthetic RWA" in request("tax.php")
+print("GST opt-in, preserved invoice snapshots, parking tax, input GST/TDS, remittance, accounting and society isolation passed.")

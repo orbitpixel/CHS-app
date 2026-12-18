@@ -34,7 +34,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
     if(can_access($selected,'billing')){
         echo '<div class="admin-nav-heading">Finance</div>';
         admin_nav_link('billing.php','Maintenance Billing & Payments','▤',$active,['billing-reports.php','billing-settings.php']);
-        if(can_access($selected,'finance'))admin_nav_link('finance.php','Financial Reports & Accounting','▥',$active,['finance-voucher.php']);
+        if(can_access($selected,'finance')){admin_nav_link('finance.php','Financial Reports & Accounting','▥',$active,['finance-voucher.php']);admin_nav_link('tax.php','GST & Taxes','%',$active);}
     }
     if($workspace['platform']){
         echo '<div class="admin-nav-heading">Platform</div>';
