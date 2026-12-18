@@ -21,7 +21,7 @@ function owner_email(bool $required=true):string {
 }
 // Caller must hold the society lock and use a transaction. Existing property
 // identifiers and floors are never overwritten by a public registration.
-function registration_property(PDO $db,int $sid,string $wing,string $flat,int $floor):array {
+function registration_property(PDO $db,int $sid,string $wing,string $flat,int $floor,bool $catalogOnly=false):array {
     $matches=property_matching_units($db,$sid,$wing,$flat);
     if(count($matches)>1){
         $exact=array_values(array_filter($matches,static fn($u)=>strcasecmp($u['wing'],$wing)===0));
@@ -30,10 +30,12 @@ function registration_property(PDO $db,int $sid,string $wing,string $flat,int $f
     }
     if($matches){
         $unit=$matches[0];
+        if($catalogOnly&&($unit['status']!=='active'||$unit['floor_no']===null||$unit['wing']===''))throw new DomainException('This flat is not available for registration. Contact your society manager.');
         if($unit['unit_type']!=='flat'||$unit['status']==='inactive')throw new DomainException('This property cannot be registered as an active flat. Contact your society manager.');
         if($unit['floor_no']!==null&&(int)$unit['floor_no']!==$floor)throw new DomainException('The floor number does not match the registered property. Contact your society manager to correct it.');
         return $unit;
     }
+    if($catalogOnly)throw new DomainException('Select a registered flat from the wing and floor dropdowns. Contact your society manager if it is missing.');
     // A newly reported flat is reserved but unavailable to billing, visitors,
     // occupancy or parking until a manager verifies the owner's application.
     $wing=property_wing_aliases($wing)[0];
@@ -64,7 +66,7 @@ function register_owner(PDO $db):string {
             }
             throw new DomainException($duplicateMessage);
         }
-        $unit=registration_property($db,(int)$sid,$wing,$flat,$floor);
+        $unit=registration_property($db,(int)$sid,$wing,$flat,$floor,true);
         try{
             sql($db,'INSERT INTO chs_users(email,password_hash) VALUES(?,?)',[$email,$hash]);
         }catch(PDOException $e){

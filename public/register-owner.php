@@ -23,6 +23,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         http_response_code(503);$errors[]='Registration is temporarily unavailable due to a database problem. Please retry later or contact the society manager.';
     }
 }
+$flats=sql($db,"SELECT wing,floor_no,flat_number FROM chs_units WHERE society_id=? AND unit_type='flat' AND status='active' AND floor_no IS NOT NULL AND wing<>'' ORDER BY wing,floor_no,flat_number",[(int)$primary['id']])->fetchAll();
+$wings=$floors=$numbers=[];
+foreach($flats as $flat){
+    $wings[$flat['wing']]=$flat['wing'];$floors[(int)$flat['floor_no']]=floor_label($flat['floor_no']);$numbers[$flat['flat_number']]=$flat['flat_number'];
+}
+ksort($floors,SORT_NUMERIC);
 page_header('Register as a flat owner',application_name($db));
 ?>
 <div class="owner-register-wrap mx-auto"><section class="panel p-4">
@@ -35,8 +41,16 @@ page_header('Register as a flat owner',application_name($db));
 <?=field('name','Full name',post_string('name'))?>
 <?=field('email','Email',post_string('email'),254,true,'email')?>
 <?=field('phone','Phone',post_string('phone'),32,true,'tel')?>
-<div class="row g-2"><div class="col-md-4"><?=field('wing','Wing',post_string('wing'),40,false)?></div><div class="col-md-4"><?=field('floor_no','Floor number',post_string('floor_no'),4,true,'number','min="-99" max="999" step="1"')?></div><div class="col-md-4"><?=field('flat_number','Flat / unit number',post_string('flat_number'),40)?></div></div>
-<p class="form-text">Enter the registered wing (for example A or A Wing). Leave the wing blank only if the flat has no wing. Floor 0 is ground floor; -1 is basement 1.</p>
+<fieldset class="mb-3" id="owner-flat-picker" data-flats="<?=esc(json_encode($flats,JSON_THROW_ON_ERROR))?>">
+<legend class="h6 fw-bold">Property details</legend>
+<div class="row g-2">
+    <div class="col-md-4"><?=choose('wing','Wing',[''=>'Select wing']+$wings,post_string('wing'))?></div>
+    <div class="col-md-4"><?=choose('floor_no','Floor',[''=>'Select floor']+$floors,post_string('floor_no'))?></div>
+    <div class="col-md-4"><?=choose('flat_number','Flat number',[''=>'Select flat']+$numbers,post_string('flat_number'))?></div>
+</div>
+<p class="form-text mb-0">Select your wing, then floor, then flat number. If your flat is missing, contact the society manager to add it.</p>
+<?php if(!$flats): ?><p class="alert alert-warning mt-2 mb-0">No flats are available yet. Ask the administrator or manager to configure Property Management before registering.</p><?php endif ?>
+</fieldset>
 <?=registration_household_fields()?>
 <h2 class="h6 fw-bold">Login credentials</h2>
 <?=field('password','Password','',72,true,'password','minlength="12" autocomplete="new-password"')?>
