@@ -1,5 +1,8 @@
-:root{--bs-primary:#087f80;--bs-primary-rgb:8,127,128;--bs-body-color:#162e3c;--bs-body-bg:#f5f7f8}
-body{min-height:100vh;display:flex;flex-direction:column;font-family:system-ui,-apple-system,sans-serif}
+/* Bricolage Grotesque — variable font from Google Fonts, served locally (SIL OFL 1.1). */
+@font-face{font-family:"Bricolage Grotesque";src:url("fonts/bricolage-grotesque.woff") format("woff");font-style:normal;font-weight:200 800;font-stretch:75% 100%;font-display:swap}
+:root{--bs-font-sans-serif:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;--bs-body-font-family:var(--bs-font-sans-serif);--bs-primary:#087f80;--bs-primary-rgb:8,127,128;--bs-body-color:#162e3c;--bs-body-bg:#f5f7f8}
+body{min-height:100vh;display:flex;flex-direction:column;font-family:var(--bs-body-font-family);font-optical-sizing:auto}
+button,input,select,textarea{font-family:inherit}
 main{flex:1}.topbar{background:#fff;border-bottom:1px solid #dbe4e7}.brand{display:flex;gap:.7rem;align-items:center;color:#162e3c;text-decoration:none;font-weight:700}.brand-mark{background:#125a5b;color:white;padding:.45rem .7rem;border-radius:.55rem;letter-spacing:.03em}
 .panel{border:1px solid #dbe4e7;border-radius:1rem;box-shadow:0 3px 14px rgba(20,44,59,.04);background:white}
 .login-wrap{max-width:460px}

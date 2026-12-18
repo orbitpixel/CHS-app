@@ -19,7 +19,7 @@ function fail_page(string $message, int $status = 503): never {
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
     header('Cache-Control: no-store');
-    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHS App</title><body><main><h1>CHS App</h1><p>' . esc($message) . '</p></main></body></html>';
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHS App</title><link rel="stylesheet" href="assets/app.css"><body><main><h1>CHS App</h1><p>' . esc($message) . '</p></main></body></html>';
     exit;
 }
 function app_config(): array {

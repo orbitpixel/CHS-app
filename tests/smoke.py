@@ -42,6 +42,11 @@ def post(page,action,expected=303,**fields):
     return request(page+".php",dict(csrf=token,society_id=sid,action=action,**fields),expected,photo=photo)
 email="admin@example.test";password="Synthetic-Only!12345"
 initial=request("index.php")
+# Every application screen uses the shared, locally hosted variable font.
+assert 'assets/app.css' in initial
+font_css=request("assets/app.css")
+assert "Bricolage Grotesque" in font_css and "fonts/bricolage-grotesque.woff" in font_css
+assert request("assets/fonts/bricolage-grotesque.woff",raw=True)[:4]==b"wOFF"
 assert "Sign in" in initial and "Installation token" not in initial
 request("visitors.php",expected=303,location="index.php")
 request("index.php",dict(csrf=csrf(initial),email=email,password="wrong"),401)
