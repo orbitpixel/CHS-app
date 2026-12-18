@@ -166,7 +166,11 @@ jQuery(function ($) {
   const type = $("#unit_type");
   if (!type.length) return;
   function syncPropertyFields() {
-    $("#wing, #floor_no").prop("required", type.val() === "flat");
+    const isFlat = type.val() === "flat";
+    $("#wing, #floor_no").prop("required", isFlat);
+    const createForm = $("#property-create-form");
+    createForm.find("[data-property-direct-fields]").prop({ hidden: isFlat, disabled: isFlat });
+    createForm.find("[data-property-flat-flow]").prop("hidden", !isFlat);
   }
   type.on("change", syncPropertyFields);
   syncPropertyFields();
