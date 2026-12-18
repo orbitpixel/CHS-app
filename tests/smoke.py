@@ -61,9 +61,11 @@ request("select-society.php",dict(csrf=token,society_id=sid),303)
 post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
 post("properties","create",409,wing="a",floor_no="2",flat_number="101",unit_type="flat")
 props=request("properties.php?status=vacant");assert "<td>A</td><td>Floor 1</td><td>101</td>" in props
+assert 'aria-label="Society navigation"' not in props
 unit=get_id(props)
 post("residents","create",name="Test <Owner>",email="owner@example.test",phone="1234567890")
 res=request("residents.php");assert "Test &lt;Owner&gt;" in res
+assert "Occupancy records" in res and 'aria-label="Society navigation"' not in res
 resident=get_id(res)
 post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
 post("residents","assign",409,resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
@@ -140,6 +142,7 @@ request("admin.php",dict(csrf=token,action="grant_membership",email="resident@ex
 request("logout.php",dict(csrf=token),303)
 dash=login("manager@example.test","Synthetic-Manager!123")
 assert "Staff Management" in dash and "Resident Management" in dash
+assert 'aria-label="Society navigation"' not in request("staff.php")
 assert 'class="admin-shell"' in dash and 'href="properties.php"' not in dash and 'href="admin.php"' not in dash
 assert 'data-dashboard-metric="flats">' in dash
 request("residents.php",expected=303,location="flat-owners.php?status=all")
@@ -269,7 +272,7 @@ docurl="owner-document.php?id="+docid
 assert request(docurl,raw=True)==pdf
 opener=manager_opener
 detail=request("flat-owners.php?id="+oid)
-assert all(value in detail for value in ["Family &lt;Member&gt;","Bikes: <strong>2</strong>","Cars: <strong>1</strong>","Example Tenant","Rent agreement"])
+assert all(value in detail for value in ["Family &lt;Member&gt;",'name="bike_count" type="number" value="2"','name="car_count" type="number" value="1"',"Example Tenant","Rent agreement"])
 assert request(docurl,raw=True)==pdf
 opener=fresh_session();owner_b=opener
 pending=signup_owner("owner-b@example.test","Owner B","C","101")
@@ -327,7 +330,10 @@ tenant_data=dict(csrf=manager_token,society_id=sid,owner_id=managed_id,action="a
 request("tenant-directory.php",tenant_data,303,photo=pdf,photo_field="document")
 assert "Managed Tenant" in request("tenant-directory.php?q=Managed+Tenant")
 detail=request(managed_url)
-assert "Managed Owner Updated" in detail and "Managed Family" in detail and "Bikes: <strong>3</strong>" in detail
+assert "Managed Owner Updated" in detail and "Managed Family" in detail and 'name="bike_count" type="number" value="3"' in detail
+assert 'name="action" value="add_tenant"' not in detail
+assert "tenant-directory.php?owner_id="+managed_id+"#add-tenant" in detail
+assert '<option value="'+managed_id+'" selected>' in request("tenant-directory.php?owner_id="+managed_id)
 managed_tid=re.search(r'name="action" value="upload_document"><input type="hidden" name="id" value="(\d+)"',detail).group(1)
 manager_owner_post("edit_tenant",id=managed_tid,name="Managed Tenant Updated",phone="1234567892",email="",start_date="2026-12-01",end_date="2027-12-01")
 managed_doc=re.search(r'owner-document.php\?id=(\d+)',request(managed_url)).group(1)
@@ -736,7 +742,7 @@ pmonth=re.search(r'name="first_month"[^>]*value="(\d{4}-\d{2})"',p).group(1)
 pday=re.search(r'name="due_date"[^>]*value="(\d{4}-\d{2}-\d{2})"',p).group(1)
 opener=facility_owner
 p=request("owner.php?view=vehicles")
-assert "Parking number" in p and 'action="parking.php"' in p
+assert "Open My Parking" in p and 'action="parking.php"' not in p
 p=request("parking.php")
 claim=dict(csrf=csrf(p),society_id=sid,action="claim",vehicle_type="car",parking_number="c-1",vehicle_registration="MH12 XX 1234")
 request("parking.php",claim,303)

@@ -33,7 +33,7 @@ alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert
 if($view==='family')render_owner_family($o,owner_details($db,(int)$o['id']),true);
 elseif($view==='vehicles'){
     render_owner_vehicles($o,true);
-    echo panel_html('<h2 class="h5 fw-bold">Parking numbers</h2><p>Submit your existing number for management verification.</p><form method="post" action="parking.php">'.tokens((int)$o['society_id'],'claim').'<div class="row g-2">'.col(choose('vehicle_type','Parking type',['car'=>'Open car parking','bike'=>'Common bike parking'],'car')).col(field('parking_number','Parking number','',50,true)).col(field('vehicle_registration','Vehicle registration (optional)','',30,false)).'</div>'.submit_button('Submit parking number').'</form><a class="btn btn-outline-primary mt-2" href="parking.php">View parking assignments and charges</a>');
+    echo panel_html('<h2 class="h5 fw-bold">Parking</h2><p>Submit a parking number or view your assignments and charges in My Parking.</p><a class="btn btn-outline-primary" href="parking.php">Open My Parking</a>');
 }
 elseif($view==='tenants')render_owner_tenants($o,owner_details($db,(int)$o['id']),true);
 page_footer();
