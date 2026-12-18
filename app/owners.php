@@ -40,7 +40,7 @@ function registration_property(PDO $db,int $sid,string $wing,string $flat,int $f
     sql($db,"INSERT INTO chs_units(society_id,wing,floor_no,flat_number,unit_type,status,created_at,updated_at) VALUES(?,?,?,?,'flat','pending_registration',?,?)",[$sid,$wing,$floor,$flat,time(),time()]);
     return ['id'=>(int)$db->lastInsertId(),'society_id'=>$sid,'status'=>'pending_registration','floor_no'=>$floor];
 }
-function register_owner(PDO $db):void {
+function register_owner(PDO $db):string {
     $name=clean_field('name',120);$phone=owner_phone();$email=owner_email();
     $slug=strtolower(clean_field('society_code',50));$wing=clean_field('wing',40,false);$flat=clean_field('flat_number',40);$floor=property_floor_field(true);
     $password=post_string('password');
@@ -50,19 +50,28 @@ function register_owner(PDO $db):void {
     try{
         $sid=sql($db,"SELECT id FROM chs_societies WHERE slug=? AND status='active' FOR UPDATE",[$slug])->fetchColumn();
         if(!$sid)throw new DomainException('No active society matches this identifier. Contact your society manager.');
+        $duplicateMessage='This email already belongs to a login. Sign in to check your existing registration. If you use this email for an admin, manager, staff or other account, use a separate email for flat owner registration. If you cannot sign in, contact your society manager.';
+        $existing=sql($db,'SELECT id,password_hash,active FROM chs_users WHERE email=?',[$email])->fetch();
+        if($existing){
+            // An authenticated retry must never change the submitted application,
+            // property, household, approval status or account password.
+            if($existing['active']&&password_verify($password,$existing['password_hash'])&&sql($db,'SELECT id FROM chs_flat_owners WHERE user_id=? AND society_id=?',[$existing['id'],$sid])->fetchColumn()){
+                $db->rollBack();return 'existing_owner';
+            }
+            throw new DomainException($duplicateMessage);
+        }
         $unit=registration_property($db,(int)$sid,$wing,$flat,$floor);
-        if(sql($db,'SELECT id FROM chs_users WHERE email=?',[$email])->fetchColumn())throw new DomainException('Unable to create a new login. If you have an existing account or pending registration, sign in instead. Otherwise contact your society manager.');
         try{
             sql($db,'INSERT INTO chs_users(email,password_hash) VALUES(?,?)',[$email,$hash]);
         }catch(PDOException $e){
             // Another request may have created the same email after the check.
-            if((int)($e->errorInfo[1]??0)===1062)throw new DomainException('Unable to create a new login. If you have an existing account or pending registration, sign in instead. Otherwise contact your society manager.');
+            if((int)($e->errorInfo[1]??0)===1062)throw new DomainException($duplicateMessage);
             throw $e;
         }
         $uid=(int)$db->lastInsertId();
         sql($db,'INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,bike_count,car_count,created_at) VALUES(?,?,?,?,?,?,?,?,?)',[$uid,$unit['society_id'],$unit['id'],$name,$phone,$email,registration_count('bike_count'),registration_count('car_count'),time()]);
         save_registration_household($db,(int)$db->lastInsertId(),(int)$unit['society_id']);
-        $db->commit();
+        $db->commit();return 'submitted';
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool $linkExisting=false,bool $useApplicantCounts=false):void {

@@ -245,7 +245,7 @@ opener=fresh_session();owner_a=opener
 assert "Enter a floor number" in try_signup("owner-a@example.test","B","NEW-FLAT",floor="")
 assert "No active society" in try_signup("owner-a@example.test","B","101",society_code="missing-society")
 assert "floor number does not match" in try_signup("owner-a@example.test","B","101",floor="2")
-assert "If you have an existing account or pending registration" in try_signup("admin@example.test","B","101")
+assert "This email already belongs to a login" in try_signup("admin@example.test","B","101")
 # Failed attempts must not create an account. A common wing alias must still
 # create a pending owner for the exact same property, not auto-approve it.
 registration_form=request("register-owner.php")
@@ -265,10 +265,20 @@ request("complaints.php",expected=403)
 request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
+# Retrying a pending registration cannot change identity, create a new flat,
+# or replace the already submitted application.
+opener=fresh_session()
+try_signup("owner-a@example.test","B","DUPLICATE-RETRY",expected=303)
+assert "No duplicate application was created" in request("index.php")
 opener=manager_opener;token=manager_token
 assert "ROLLBACK" not in request("properties.php?status=all")
+assert "DUPLICATE-RETRY" not in request("properties.php?status=all")
 queue=request("flat-owners.php")
 assert "Owner A" in queue and "Registration identifier: main-society" in queue
+assert 'aria-label="Owner approval status"' in queue and "Pending approval" in queue
+assert "Owner A" in request("flat-owners.php?status=all&q=owner-a%40example.test")
+assert "Owner A" not in request("flat-owners.php?status=approved&q=owner-a%40example.test")
+assert "No owners match" in request("flat-owners.php?status=all&q=nonexistent-owner")
 oid=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
 detail=request("flat-owners.php?id="+oid)
 assert "Owner A" in detail and "Test &lt;Owner&gt;" in detail
@@ -317,6 +327,10 @@ request("properties.php",expected=403)
 request(docurl,expected=403)
 opener=manager_opener
 queue=request("flat-owners.php")
+assert "Owner B" in queue and "Owner A" not in queue
+mixed=request("flat-owners.php?status=all")
+assert mixed.index("<td>Owner B</td>")<mixed.index("<td>Owner A</td>")
+assert "Owner A" in request("flat-owners.php?status=approved")
 oid_b=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
 pending_detail=request("flat-owners.php?id="+oid_b)
 new_unit=re.search(r'properties.php\?edit=(\d+)',pending_detail).group(1)
