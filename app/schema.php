@@ -80,8 +80,14 @@ function perform_install(PDO $db, array $values): void {
     } finally { $stmt = $db->prepare('SELECT RELEASE_LOCK(?)'); $stmt->execute([$name]); }
 }
 function application_name(PDO $db): string {
-    if (!table_exists($db, 'chs_installation')) return 'CHS App';
-    return (string)($db->query('SELECT application_name FROM chs_installation WHERE id=1')->fetchColumn() ?: 'CHS App');
+    if (!table_exists($db, 'chs_installation')) return SNCHS_SHORT_NAME;
+    $name=(string)$db->query('SELECT application_name FROM chs_installation WHERE id=1')->fetchColumn();
+    return $name===''||$name==='CHS App'?SNCHS_SHORT_NAME:$name;
+}
+function primary_society(PDO $db,bool $lock=false):?array {
+    $stmt=$db->prepare("SELECT id,name,slug FROM chs_societies WHERE slug=? AND status='active'".($lock?' FOR UPDATE':''));
+    $stmt->execute([SNCHS_PRIMARY_SLUG]);
+    return $stmt->fetch()?:null;
 }
 
 function ensure_schema(PDO $db): void {
@@ -94,6 +100,12 @@ function ensure_schema(PDO $db): void {
     ensure_property_floor($db);
     ensure_property_registration_status($db);
     ensure_owner_registry($db);
+    // Upgrade only the original placeholder, not names deliberately saved in Society Settings.
+    $primary=primary_society($db);
+    if($primary&&strcasecmp($primary['name'],'Housing Society')===0){
+        $stmt=$db->prepare('UPDATE chs_societies SET name=? WHERE id=? AND name=?');
+        $stmt->execute([SNCHS_NAME,$primary['id'],$primary['name']]);
+    }
 }
 
 function ensure_property_floor(PDO $db): void {

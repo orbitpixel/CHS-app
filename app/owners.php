@@ -42,14 +42,18 @@ function registration_property(PDO $db,int $sid,string $wing,string $flat,int $f
 }
 function register_owner(PDO $db):string {
     $name=clean_field('name',120);$phone=owner_phone();$email=owner_email();
-    $slug=strtolower(clean_field('society_code',50));$wing=clean_field('wing',40,false);$flat=clean_field('flat_number',40);$floor=property_floor_field(true);
+    // Public registration is always for the primary society. Legacy callers may
+    // still send its old code, but cannot select another society.
+    if(isset($_POST['society_code'])&&(!is_string($_POST['society_code'])||!in_array(strtolower(trim($_POST['society_code'])),[SNCHS_PRIMARY_SLUG,strtolower(SNCHS_SHORT_NAME)],true)))throw new DomainException('No active society matches this identifier. Registration is only for SNCHS.');
+    $wing=clean_field('wing',40,false);$flat=clean_field('flat_number',40);$floor=property_floor_field(true);
     $password=post_string('password');
     if(strlen($password)<12||strlen($password)>72||str_contains($password,"\0")||$password!==post_string('confirm_password'))throw new DomainException('Use matching passwords of 12–72 bytes.');
     $hash=password_hash($password,PASSWORD_DEFAULT);
     $db->beginTransaction();
     try{
-        $sid=sql($db,"SELECT id FROM chs_societies WHERE slug=? AND status='active' FOR UPDATE",[$slug])->fetchColumn();
-        if(!$sid)throw new DomainException('No active society matches this identifier. Contact your society manager.');
+        $primary=primary_society($db,true);
+        if(!$primary)throw new DomainException('SNCHS registration is temporarily unavailable. Contact your society manager.');
+        $sid=(int)$primary['id'];
         $duplicateMessage='This email already belongs to a login. Sign in to check your existing registration. If you use this email for an admin, manager, staff or other account, use a separate email for flat owner registration. If you cannot sign in, contact your society manager.';
         $existing=sql($db,'SELECT id,password_hash,active FROM chs_users WHERE email=?',[$email])->fetch();
         if($existing){

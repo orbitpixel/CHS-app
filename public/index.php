@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         else {
             if (!installation_locked($db) && $config['admin_email']!=='' && $config['admin_password']!=='' &&
                 hash_equals(strtolower(trim($config['admin_email'])),strtolower($email)) && hash_equals($config['admin_password'],$password)) {
-                $values=['application_name'=>'CHS App','society_name'=>trim($config['society_name']),'society_slug'=>'main-society','timezone'=>'Asia/Kolkata','currency'=>'INR','email'=>strtolower($email),'password'=>$password,'confirm_password'=>$password];
+                $values=['application_name'=>SNCHS_SHORT_NAME,'society_name'=>configured_society_name($config),'society_slug'=>SNCHS_PRIMARY_SLUG,'timezone'=>'Asia/Kolkata','currency'=>'INR','email'=>strtolower($email),'password'=>$password,'confirm_password'=>$password];
                 if (validate_install($values)) fail_page('Initial administrator configuration is invalid.');
                 try { perform_install($db,$values); } catch (DomainException $e) { if (!installation_locked($db)) throw $e; }
             }
@@ -37,7 +37,7 @@ page_header($user?'Dashboard':'Sign in',$brand,$user,false,null,$workspace);
 $notice=take_flash();
 if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if (!$user): ?>
-<div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5"><h1 class="h2 fw-bold">Sign in</h1><p class="text-secondary mb-4">Access your housing society workspace.</p>
+<div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5"><h1 class="h2 fw-bold">Sign in</h1><p class="text-secondary mb-4"><?=esc(primary_society($db)['name']??configured_society_name($config))?></p>
 <?php $authNotice=(string)($_SESSION['auth_notice']??'');unset($_SESSION['auth_notice']);if($authNotice===''&&($_GET['expired']??null)==='1')$authNotice='Your four-hour session has ended. Please sign in again.';if($authNotice!=='')echo '<div class="alert alert-info" role="status">'.esc($authNotice).'</div>';alert_list($errors); ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=esc(csrf())?>">
 <div class="mb-3"><label class="form-label" for="email">Email or username</label><input class="form-control" type="text" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
