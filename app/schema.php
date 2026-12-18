@@ -29,6 +29,7 @@ function create_schema(PDO $db): void {
     foreach (operation_schema() as $sql) $db->exec($sql);
     foreach (billing_schema() as $sql) $db->exec($sql);
     foreach (complaint_schema() as $sql) $db->exec($sql);
+    foreach (notice_schema() as $sql) $db->exec($sql);
 }
 function validate_install(array $values): array {
     $errors = [];
@@ -76,7 +77,7 @@ function application_name(PDO $db): string {
 }
 
 function ensure_schema(PDO $db): void {
-    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments'] as $table) {
+    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments','chs_notices','chs_notice_attachments','chs_notice_reads'] as $table) {
         if (!table_exists($db,$table)) { create_schema($db); break; }
     }
     // Append roles without changing any existing ENUM positions or memberships.
@@ -145,5 +146,13 @@ function complaint_schema():array {
         "CREATE TABLE IF NOT EXISTS chs_complaints (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, owner_id BIGINT UNSIGNED NOT NULL, unit_id BIGINT UNSIGNED NOT NULL, flat_label VARCHAR(100) NOT NULL, owner_name VARCHAR(120) NOT NULL, subject VARCHAR(150) NOT NULL, description TEXT NOT NULL, category ENUM('plumbing','electrical','cleaning','lift','security','parking','other') NOT NULL, priority ENUM('low','normal','high','urgent') NOT NULL, status ENUM('open','in_progress','resolved','closed') NOT NULL DEFAULT 'open', staff_id BIGINT UNSIGNED NULL, request_key CHAR(32) CHARACTER SET ascii NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, UNIQUE KEY complaint_request(owner_id,request_key), UNIQUE KEY complaint_society(id,society_id), KEY complaint_queue(society_id,status,updated_at), KEY complaint_owner(owner_id,updated_at), FOREIGN KEY(unit_id,society_id) REFERENCES chs_units(id,society_id), FOREIGN KEY(owner_id) REFERENCES chs_flat_owners(id), FOREIGN KEY(staff_id) REFERENCES chs_staff(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS chs_complaint_events (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, complaint_id BIGINT UNSIGNED NOT NULL, society_id BIGINT UNSIGNED NOT NULL, actor_id BIGINT UNSIGNED NOT NULL, actor_role ENUM('owner','management') NOT NULL, event_type ENUM('created','updated','resolved','reopened','closed') NOT NULL, status ENUM('open','in_progress','resolved','closed') NOT NULL, note TEXT NOT NULL, rating TINYINT UNSIGNED NULL, created_at BIGINT NOT NULL, FOREIGN KEY(complaint_id,society_id) REFERENCES chs_complaints(id,society_id), FOREIGN KEY(actor_id) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS chs_complaint_attachments (complaint_id BIGINT UNSIGNED PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, file_name VARCHAR(180) NOT NULL, mime_type VARCHAR(40) NOT NULL, file_bytes MEDIUMBLOB NOT NULL, FOREIGN KEY(complaint_id,society_id) REFERENCES chs_complaints(id,society_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ];
+}
+
+function notice_schema():array {
+    return [
+        "CREATE TABLE IF NOT EXISTS chs_notices (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, title VARCHAR(150) NOT NULL, body TEXT NOT NULL, category ENUM('general','maintenance','meeting','event','emergency') NOT NULL, priority ENUM('normal','important','urgent') NOT NULL DEFAULT 'normal', status ENUM('draft','published','archived') NOT NULL DEFAULT 'draft', starts_on DATE NOT NULL, expires_on DATE NULL, request_key CHAR(32) CHARACTER SET ascii NOT NULL, created_by BIGINT UNSIGNED NOT NULL, created_at BIGINT NOT NULL, updated_by BIGINT UNSIGNED NOT NULL, updated_at BIGINT NOT NULL, published_by BIGINT UNSIGNED NULL, published_at BIGINT NULL, UNIQUE KEY notice_request(society_id,created_by,request_key), UNIQUE KEY notice_society(id,society_id), KEY notice_visibility(society_id,status,starts_on,expires_on), FOREIGN KEY(society_id) REFERENCES chs_societies(id), FOREIGN KEY(created_by) REFERENCES chs_users(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id), FOREIGN KEY(published_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS chs_notice_attachments (notice_id BIGINT UNSIGNED PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, file_name VARCHAR(180) NOT NULL, mime_type VARCHAR(40) NOT NULL, file_bytes MEDIUMBLOB NOT NULL, FOREIGN KEY(notice_id,society_id) REFERENCES chs_notices(id,society_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS chs_notice_reads (notice_id BIGINT UNSIGNED NOT NULL, society_id BIGINT UNSIGNED NOT NULL, owner_id BIGINT UNSIGNED NOT NULL, read_at BIGINT NOT NULL, PRIMARY KEY(notice_id,owner_id), FOREIGN KEY(notice_id,society_id) REFERENCES chs_notices(id,society_id), FOREIGN KEY(owner_id) REFERENCES chs_flat_owners(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ];
 }

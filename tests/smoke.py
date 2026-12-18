@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,6 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
+request("notices.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -511,3 +512,91 @@ request(curl,expected=404);request(attachment,expected=404)
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
 assert "Fixed, thank you" in request(curl)
 print("Complaint lifecycle, private file access, maintenance allocation, feedback and role isolation passed.")
+# Notice board publishing, time visibility, private attachment and acknowledgements.
+import datetime
+notice_admin=opener
+opener=manager_opener
+form=request("notices.php")
+assert 'class="admin-shell"' in form and "Create announcement" in form
+visible_today=re.search(r'name="starts_on"[^>]*value="([\d-]+)"',form).group(1)
+date=datetime.date.fromisoformat(visible_today)
+tomorrow=(date+datetime.timedelta(days=1)).isoformat()
+yesterday=(date-datetime.timedelta(days=1)).isoformat()
+def notice_fields(title,start,expiry="",priority="normal"):
+    form=request("notices.php")
+    return dict(csrf=manager_token,society_id=sid,action="create",request_key=get_id(form,"request_key"),title=title,body="Meeting notes\nPlease attend <safely>",category="meeting",priority=priority,starts_on=start,expires_on=expiry)
+current=notice_fields("Annual <Meeting>",visible_today,visible_today,"important")
+request("notices.php",dict(current,expires_on=yesterday),400)
+request("notices.php",current,400,photo=b"invalid attachment",photo_field="attachment")
+request("notices.php",current,303,photo=pdf,photo_field="attachment")
+request("notices.php",current,303,photo=pdf,photo_field="attachment")
+register=request("notices.php")
+assert register.count("Annual &lt;Meeting&gt;")==1
+nid=re.search(r'notices.php\?id=(\d+)">Annual &lt;Meeting&gt;</a>',register).group(1)
+nurl="notices.php?id="+nid
+nattachment="notice-attachment.php?id="+nid
+assert request(nattachment,raw=True)==pdf
+opener=managed_session
+assert "Notice board" in request("owner.php")
+assert "Annual &lt;Meeting&gt;" not in request("notices.php")
+request(nurl,expected=404);request(nattachment,expected=404)
+opener=manager_opener
+request(nurl,dict(csrf=manager_token,society_id=sid,action="publish"),303)
+assert "Published" in request(nurl)
+future=notice_fields("Future scheduled notice",tomorrow,priority="urgent")
+request("notices.php",future,303,photo=pdf,photo_field="attachment")
+futureid=re.search(r'notices.php\?id=(\d+)">Future scheduled notice</a>',request("notices.php")).group(1)
+futureurl="notices.php?id="+futureid
+request(futureurl,dict(csrf=manager_token,society_id=sid,action="publish"),303)
+assert "Scheduled" in request(futureurl)
+expired=notice_fields("Expired draft",yesterday,yesterday)
+request("notices.php",expired,303)
+expiredid=re.search(r'notices.php\?id=(\d+)">Expired draft</a>',request("notices.php")).group(1)
+request("notices.php?id="+expiredid,dict(csrf=manager_token,society_id=sid,action="publish"),400)
+opener=managed_session
+notices=request("notices.php")
+assert "Annual &lt;Meeting&gt;" in notices and "Future scheduled notice" not in notices and "Expired draft" not in notices
+assert 'id="admin-sidebar"' not in notices
+assert "Please attend &lt;safely&gt;" in request(nurl)
+request(futureurl,expected=404);request("notice-attachment.php?id="+futureid,expected=404)
+assert request(nattachment,raw=True)==pdf
+ntoken=csrf(request(nurl))
+request(nurl,dict(csrf=ntoken,society_id=sid,action="publish"),403)
+request(nurl,dict(csrf=ntoken,society_id=sid,action="mark_read"),303)
+request(nurl,dict(csrf=ntoken,society_id=sid,action="mark_read"),303)
+assert "Acknowledged" in request(nurl)
+opener=owner_b
+assert "Annual &lt;Meeting&gt;" in request("notices.php")
+assert "Acknowledge notice" in request(nurl)
+opener=owner_a
+request(nurl,expected=403)
+opener=manager_opener
+assert "1 owner acknowledgement(s)." in request(nurl)
+assert "Active announcements" in request("index.php")
+request(nurl,dict(csrf=manager_token,society_id=other,action="archive"),409)
+request(nurl,dict(csrf=manager_token,society_id=sid,action="archive"),303)
+opener=managed_session
+request(nurl,expected=404);request(nattachment,expected=404)
+opener=manager_opener
+request(nurl,dict(csrf=manager_token,society_id=sid,action="restore"),303)
+request(nurl,dict(current,action="save",title="Revised announcement",remove_attachment="yes"),303)
+request(nattachment,expected=404)
+request(nurl,dict(csrf=manager_token,society_id=sid,action="publish"),303)
+assert "0 owner acknowledgement(s)." in request(nurl)
+opener=managed_session
+assert "Revised announcement" in request(nurl) and "Acknowledge notice" in request(nurl)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(nurl,expected=404)
+assert "Revised announcement" not in request("notices.php")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Revised announcement" in request(nurl)
+opener=fresh_session()
+request("notices.php",expected=403);request(nattachment,expected=403)
+print("Notice drafts, publication, schedule, inclusive expiry, attachments, acknowledgement, archive and scope passed.")
+subprocess.check_call(["php","tests/notice-expiry.php",nid])
+opener=managed_session
+request(nurl,expected=404)
+opener=manager_opener
+assert "Expired" in request(nurl)
+print("Published notice expiry checked.")
