@@ -161,13 +161,13 @@ jQuery(function ($) {
   document.addEventListener("visibilitychange", refreshAlerts);
 });
 
-/* Flats require an explicit wing and floor; shops/other units may leave them unset. */
+/* Flats require an explicit wing; shops/other units may leave it unset. */
 jQuery(function ($) {
   const type = $("#unit_type");
   if (!type.length) return;
   function syncPropertyFields() {
     const isFlat = type.val() === "flat";
-    $("#wing, #floor_no").prop("required", isFlat);
+    $("#wing").prop("required", isFlat);
   }
   type.on("change", syncPropertyFields);
   syncPropertyFields();
@@ -333,10 +333,8 @@ jQuery(function () {
   const picker = document.getElementById("owner-flat-picker");
   if (!picker) return;
   const wing = picker.querySelector("#wing");
-  const floor = picker.querySelector("#floor_no");
   const flat = picker.querySelector("#flat_number");
   const rows = JSON.parse(picker.dataset.flats);
-  const initialFloor = floor.value;
   const initialFlat = flat.value;
   function fill(select, prompt, items, selected) {
     select.replaceChildren(new Option(prompt, ""));
@@ -344,24 +342,13 @@ jQuery(function () {
     if (items.some(([value]) => value === selected)) select.value = selected;
     select.disabled = items.length === 0;
   }
-  function floorLabel(n) {
-    return n === 0 ? "Ground floor" : n < 0 ? "Basement " + Math.abs(n) : "Floor " + n;
-  }
   function flats(selected = "") {
-    const values = wing.value && floor.value !== "" ? [...new Set(rows.filter(r => String(r.wing) === wing.value && String(r.floor_no) === floor.value).map(r => String(r.flat_number)))] : [];
+    const values = wing.value ? [...new Set(rows.filter(r => String(r.wing) === wing.value).map(r => String(r.flat_number)))] : [];
     values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     fill(flat, "Select flat", values.map(v => [v, v]), selected);
     // Disabled dependent fields cannot validate a form. Keep required prompts enabled when empty.
     flat.disabled = false;
   }
-  function floors(selected = "", selectedFlat = "") {
-    const values = wing.value ? [...new Set(rows.filter(r => String(r.wing) === wing.value).map(r => Number(r.floor_no)))] : [];
-    values.sort((a,b) => a-b);
-    fill(floor, "Select floor", values.map(n => [String(n), floorLabel(n)]), selected);
-    floor.disabled = false;
-    flats(selectedFlat);
-  }
-  wing.addEventListener("change", () => floors());
-  floor.addEventListener("change", () => flats());
-  floors(initialFloor, initialFlat);
+  wing.addEventListener("change", () => flats());
+  flats(initialFlat);
 });
