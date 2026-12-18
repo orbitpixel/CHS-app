@@ -32,7 +32,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 $rows=bill_rows($db,$sid,$ownerId,$period,$id,$page);
 if($id!==null&&!$rows)fail_page('Bill not found.',404);
-page_header('Maintenance Billing & Payments',application_name($db),$user,false,null,($owner?null:admin_workspace($db,$user)));
+page_header('Maintenance Billing & Payments',application_name($db),$user,false,null,($owner?null:admin_workspace($db,$user)),$owner?society_logo_context($db,$sid):null);
 ?>
 <nav class="mb-3 d-print-none"><a href="<?= $owner?'owner.php':'index.php' ?>"> &lsaquo; Dashboard</a><?php if($id!==null): ?> · <a href="billing.php?month=<?=esc(substr($rows[0]['period_start'],0,7))?>">Back to bills</a><?php endif ?></nav>
 <h1 class="h2 fw-bold">Maintenance Billing &amp; Payments</h1><p class="text-secondary"><?=esc($society['name'])?></p>

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/society-logo.php';
 
 function admin_workspace(PDO $db,array $user):?array {
     $all=memberships($db,(int)$user['id']);
@@ -19,7 +20,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
     $roles=explode(',',(string)($selected['roles']??''));
     $role=in_array('society_admin',$roles,true)?'Society administrator':(in_array('manager',$roles,true)?'Society manager':($workspace['platform']?'Platform administrator':'Society member'));
     echo '<header class="admin-topbar d-print-none"><div class="admin-topbar-left"><button id="admin-menu-toggle" class="admin-menu-toggle btn btn-outline-secondary" type="button" aria-expanded="false" aria-controls="admin-sidebar" hidden>Menu</button><div class="admin-breadcrumb"><a href="index.php">Workspace</a><span aria-hidden="true">/</span><strong>'.esc($title).'</strong></div></div><div class="admin-account"><span class="admin-avatar" aria-hidden="true">'.esc(strtoupper(substr($user['email'],0,1))).'</span><div class="admin-account-name"><strong>'.esc($user['email']).'</strong><small>'.esc($role).'</small></div><form action="logout.php" method="post"><input type="hidden" name="csrf" value="'.esc(csrf()).'"><button class="btn btn-outline-secondary btn-sm">Sign out</button></form></div></header>';
-    echo '<aside class="admin-sidebar d-print-none" id="admin-sidebar"><a class="admin-brand" href="index.php"><span class="brand-mark">CHS</span><span>'.esc($brand).'</span></a><div class="admin-society"><span class="admin-society-label">Current society</span><strong>'.esc($selected['name']??'No society selected').'</strong>'.(count($workspace['memberships'])>1||!$selected?'<a href="index.php#society-workspaces">Switch society <span aria-hidden="true">↗</span></a>':'').'</div><nav aria-label="Main navigation">';
+    echo '<aside class="admin-sidebar d-print-none" id="admin-sidebar"><a class="admin-brand" href="index.php">'.society_logo_mark($selected).'<span>'.esc($brand).'</span></a><div class="admin-society"><span class="admin-society-label">Current society</span><strong>'.esc($selected['name']??'No society selected').'</strong>'.(count($workspace['memberships'])>1||!$selected?'<a href="index.php#society-workspaces">Switch society <span aria-hidden="true">↗</span></a>':'').'</div><nav aria-label="Main navigation">';
     admin_nav_link('index.php','Dashboard','▦',$active);
     if(can_access($selected,'properties'))admin_nav_link('properties.php','Property Management','⌂',$active);
     if(can_access($selected,'residents')||can_access($selected,'flat-owners')){
@@ -38,6 +39,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
         admin_nav_link('billing.php','Maintenance Billing & Payments','▤',$active,['billing-reports.php','billing-settings.php']);
         if(can_access($selected,'finance')){admin_nav_link('finance.php','Financial Reports & Accounting','▥',$active,['finance-voucher.php']);admin_nav_link('tax.php','GST & Taxes','%',$active);}
     }
+    if(can_manage_society_logo($selected))admin_nav_link('society-settings.php','Society Settings','⚙',$active);
     if($workspace['platform']){
         echo '<div class="admin-nav-heading">Platform</div>';
         admin_nav_link('admin.php','Administration','⚙',$active);

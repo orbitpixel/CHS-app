@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     catch(PDOException $e){http_response_code(400);$errors[]='Unable to save details. Check the information and try again.';}
     $o=owner_by_user($db,(int)$user['id']);$ready=owner_ready($o);
 }
-page_header($ready?$views[$view]:'Owner registration',application_name($db),$user);
+page_header($ready?$views[$view]:'Owner registration',application_name($db),$user,false,null,null,$ready?society_logo_context($db,(int)$o['society_id']):null);
 if(!$ready){
     $message=match($o['status']){'pending'=>'Your ownership verification is pending. A society manager or administrator will review your registration.','rejected'=>'Your registration was not approved. Contact your society manager.','revoked'=>'Your owner access has been revoked. Contact your society manager.',default=>'Your owner access is currently unavailable. Contact your society manager.'};
     echo panel_html('<h1 class="h4 fw-bold">Owner registration</h1><p>'.esc(unit_option_label($o)).'</p><p class="mb-0">'.esc($message).'</p>');

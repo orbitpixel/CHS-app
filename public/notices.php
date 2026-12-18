@@ -26,7 +26,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 $rows=notice_list($db,$society,$owner,$id,$filter,$page);
 if($id!==null&&!$rows)fail_page('Notice not found.',404);
 $n=$id!==null?$rows[0]:null;
-page_header('Notice Board',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user));
+page_header('Notice Board',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user),$owner?society_logo_context($db,$sid):null);
 ?>
 <nav class="mb-3"><a href="<?= $owner?'owner.php':'index.php' ?>">&lsaquo; Dashboard</a><?php if($id!==null): ?> · <a href="notices.php">All notices</a><?php endif ?></nav>
 <h1 class="h2 fw-bold">Notice Board</h1><p class="text-secondary"><?=esc($society['name'])?></p>

@@ -25,7 +25,7 @@ $hidden=static function(string $action)use($sid):void{?>
 <input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="<?=esc($action)?>">
 <?php };
 $types=static function():void{foreach(PARKING_TYPES as $k=>$v)echo '<option value="'.esc($k).'">'.esc($v).'</option>';};
-page_header($owner?'My Parking':'Parking Management',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user));
+page_header($owner?'My Parking':'Parking Management',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user),$owner?society_logo_context($db,$sid):null);
 ?>
 <nav class="mb-3"><a href="<?=$owner?'owner.php':'index.php'?>">&lsaquo; Dashboard</a><?php if($id!==null||(!$owner&&$oid!==null)): ?> · <a href="parking.php">All parking</a><?php endif ?></nav>
 <h1 class="h2 fw-bold"><?=$owner?'My Parking':'Parking Management'?></h1><p class="text-secondary"><?=esc($society['name'])?></p>

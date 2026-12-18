@@ -43,7 +43,7 @@ $b=$id!==null?$rows[0]:null;
 $hidden=static function(string $action)use($sid):void{?>
 <input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="<?=esc($action)?>">
 <?php };
-page_header('Facility Booking',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user));
+page_header('Facility Booking',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user),$owner?society_logo_context($db,$sid):null);
 ?>
 <nav class="mb-3"><a href="<?=$owner?'owner.php':'index.php'?>">&lsaquo; Dashboard</a><?php if($b||$editing): ?> · <a href="facilities.php">All facilities</a><?php endif ?></nav>
 <h1 class="h2 fw-bold">Facility Booking</h1><p class="text-secondary"><?=esc($society['name'])?></p>
