@@ -17,7 +17,7 @@ function page_header(string $title, string $brand=SNCHS_SHORT_NAME, ?array $user
     if($securityMobile&&$notifications!==null){
         echo '<details class="security-notifications"><summary class="btn btn-outline-primary btn-sm"><span>Notifications</span> <span id="visitor-notification-count" class="badge '.($notifications['count']?'text-bg-warning':'text-bg-secondary').'" aria-live="polite">'.esc($notifications['count']).'</span></summary><div class="security-notification-panel"><div id="visitor-attention" data-url="visitor-alerts.php">'.$notifications['html'].'</div><p id="visitor-alert-error" class="small text-danger px-3" role="status" hidden>Could not refresh notifications. Check your connection.</p></div></details>';
     }
-    if ($user && !$securityMobile && (int)$user['is_platform_admin']===1) echo '<a class="btn btn-outline-primary btn-sm ms-auto me-3" href="admin.php">Administration</a>';
+    if ($user && !$securityMobile && (int)$user['is_platform_admin']===1) echo '<a class="btn btn-outline-primary btn-sm ms-auto me-3" href="admin.php">User &amp; Role Management</a>';
     if ($user) echo '<form action="logout.php" method="post"><input type="hidden" name="csrf" value="'.esc(csrf()).'"><button class="btn btn-outline-secondary btn-sm">Sign out</button></form>';
     echo '</div></header><main id="main" class="container py-5">';
 }
