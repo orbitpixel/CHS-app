@@ -5,7 +5,7 @@ const SOCIETY_LOGO_MAX_BYTES=2*1024*1024;
 const SOCIETY_LOGO_MAX_DIMENSION=2048;
 
 function can_manage_society_logo(?array $society):bool {
-    return $society!==null && in_array('society_admin',explode(',',(string)($society['roles']??'')),true);
+    return $society!==null && count(array_intersect(['society_admin','manager'],explode(',',(string)($society['roles']??''))))>0;
 }
 function society_logo_upload(array $file):array {
     $tmp=$file['tmp_name']??null;
