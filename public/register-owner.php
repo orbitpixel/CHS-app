@@ -13,7 +13,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();
     try{
         if(!claim_login_attempt($db,$config,'owner-register'))fail_page('Too many registration attempts. Try again in 15 minutes.',429);
-        register_owner($db);flash('Registration submitted. Sign in to check your approval status.');redirect_to('index.php');}
+        $result=register_owner($db);flash($result==='existing_owner'?'You already have a flat owner account. No duplicate application was created. Sign in with your existing credentials to see your current approval status.':'Registration submitted for approval. Sign in to check your approval status.');redirect_to('index.php');}
     catch(DomainException $e){http_response_code(400);$errors[]=$e->getMessage();}
     catch(PDOException $e){
         // Do not expose SQL, credentials or applicant personal data in the response/log.
@@ -26,6 +26,7 @@ page_header('Register as a flat owner',application_name($db));
 <div class="owner-register-wrap mx-auto"><section class="panel p-4">
 <h1 class="h3 fw-bold">Register as a flat owner</h1>
 <p class="text-secondary">Your society manager or administrator must verify your ownership before you can access the dashboard. Enter your society identifier, wing, floor and flat number. New flats are added to Property Management only as unverified records until approval.</p>
+<div class="alert alert-info">Already registered, including pending applications? <a class="alert-link" href="index.php">Sign in to check your status</a>. Submit this form only for a new owner account.</div>
 <?php alert_list($errors); ?>
 <form method="post" enctype="multipart/form-data">
 <?=hidden_field('csrf',csrf())?>
