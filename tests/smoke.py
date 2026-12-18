@@ -50,7 +50,7 @@ assert "Synthetic Society" in dash and "Property Management" in dash
 assert 'class="admin-shell"' in dash and 'id="admin-sidebar"' in dash and 'class="admin-main"' in dash
 assert "Maintenance overview" in dash and "Visitor activity" in dash and "Needs attention" in dash
 assert 'data-dashboard-metric="flats">0<' in dash
-token=csrf(dash);sid=get_id(dash,"society_id")
+token=csrf(dash);sid=re.search(r'<option value="(\d+)">Synthetic Society</option>',request("admin.php")).group(1)
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
 post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -227,6 +227,7 @@ pending=signup_owner("owner-a@example.test","Owner A","B","101")
 assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
+request("complaints.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -451,3 +452,62 @@ opener=managed_session
 assert 'id="admin-sidebar"' not in request("owner.php")
 assert 'id="admin-sidebar"' not in request("billing.php")
 print("Role-aware admin workspace and dashboard data passed.")
+
+# Complaint registration, scoped attachment, assignment, resolution, reopening and feedback.
+opener=managed_session
+assert "Complaints" in request("owner.php")
+form=request("complaints.php")
+assert 'id="admin-sidebar"' not in form and "Register complaint" in form
+complaint_token=csrf(form)
+complaint=dict(csrf=complaint_token,society_id=sid,action="create",request_key=get_id(form,"request_key"),subject="Leaking <pipe>",description="Water leak\nPlease repair",category="plumbing",priority="high")
+request("complaints.php",dict(complaint,category="invalid"),400)
+request("complaints.php",complaint,400,photo=b"not a document",photo_field="attachment")
+request("complaints.php",complaint,303,photo=pdf,photo_field="attachment")
+request("complaints.php",complaint,303,photo=pdf,photo_field="attachment")
+listing=request("complaints.php")
+assert listing.count("Leaking &lt;pipe&gt;")==1
+cid=re.search(r'complaints.php\?id=(\d+)">CMP-',listing).group(1)
+curl="complaints.php?id="+cid
+attachment="complaint-attachment.php?id="+cid
+assert request(attachment,raw=True)==pdf
+request(curl,dict(csrf=complaint_token,society_id=sid,action="close",note="",rating="5"),400)
+opener=owner_b
+request(curl,expected=404);request(attachment,expected=404)
+opener=owner_a
+request(curl,expected=403)
+opener=fresh_session()
+request(attachment,expected=403)
+opener=manager_opener
+assert "Unresolved complaints" in request("index.php")
+request("staff.php",dict(csrf=manager_token,society_id=sid,action="create",name="Complaint Technician",staff_role="maintenance",shift="Day"),303)
+detail=request(curl)
+assert "Manage complaint" in detail and 'class="admin-shell"' in detail
+technician=re.search(r'<option value="(\d+)">Complaint Technician</option>',detail).group(1)
+update=dict(csrf=manager_token,society_id=sid,action="update",staff_id=technician,status="in_progress",priority="high",note="Technician assigned")
+request(curl,dict(update,staff_id=staff),400) # security account is not assignable
+request(curl,dict(update,csrf="invalid"),403)
+request(curl,update,303)
+request(curl,dict(update,status="resolved",note=""),400)
+request(curl,dict(update,status="resolved",note="Pipe repaired"),303)
+assert request(attachment,raw=True)==pdf
+opener=managed_session
+assert "Pipe repaired" in request(curl) and "Review resolution" in request(curl)
+request(curl,dict(csrf=complaint_token,society_id=sid,action="reopen",note="",rating=""),400)
+request(curl,dict(csrf=complaint_token,society_id=sid,action="reopen",note="Still leaking",rating=""),303)
+opener=manager_opener
+request(curl,dict(update,status="resolved",note="Valve replaced"),303)
+opener=managed_session
+request(curl,dict(csrf=complaint_token,society_id=sid,action="close",note="Fixed, thank you",rating="5"),303)
+assert "Rating: 5 / 5" in request(curl)
+opener=manager_opener
+request(curl,update,400)
+assert "Fixed, thank you" in request(curl)
+opener=fresh_session()
+# Reset test-only login throttle before final cross-society admin verification.
+subprocess.check_call(["php","tests/owner-test-reset.php"])
+ad=login(email,password);ct=csrf(ad)
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(curl,expected=404);request(attachment,expected=404)
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Fixed, thank you" in request(curl)
+print("Complaint lifecycle, private file access, maintenance allocation, feedback and role isolation passed.")
