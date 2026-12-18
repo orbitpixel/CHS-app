@@ -15,6 +15,7 @@ function admin_dashboard_data(PDO $db,array $society):array {
     $notices=$count("SELECT COUNT(*) FROM chs_notices WHERE society_id=? AND status='published' AND starts_on<=? AND (expires_on IS NULL OR expires_on>=?)",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d')]);
     $bookings=$count("SELECT COUNT(*) FROM chs_facility_bookings WHERE society_id=? AND status='pending' AND (booking_date>? OR (booking_date=? AND starts_at>?))",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d'),(new DateTimeImmutable('now',$zone))->format('H:i:s')]);
     $parking=$count("SELECT COUNT(*) FROM chs_parking_claims WHERE society_id=? AND status='pending'",[$sid]);
+    $assetAttention=$count("SELECT COUNT(*) FROM chs_assets WHERE society_id=? AND status IN ('under_repair','out_of_service')",[$sid]);
     $expiring=$count("SELECT COUNT(*) FROM chs_vendor_contracts WHERE society_id=? AND terminated_at IS NULL AND ends_on>=? AND ends_on<=?",[$sid,$day->format('Y-m-d'),$day->modify('+30 days')->format('Y-m-d')]);
     $staff=$count("SELECT COUNT(*) FROM chs_staff WHERE society_id=? AND status='active'",[$sid]);
     $recent=sql($db,'SELECT visitor_name,destination,purpose,checked_in_at,checked_out_at FROM chs_visits WHERE society_id=? AND checked_in_at>=? AND checked_in_at<? ORDER BY checked_in_at DESC,id DESC LIMIT 5',[$sid,$start,$end])->fetchAll();
@@ -24,7 +25,7 @@ function admin_dashboard_data(PDO $db,array $society):array {
     }
     $period=$day->format('Y-m-01');
     $finance=sql($db,'SELECT b.currency,COUNT(*) AS invoice_count,SUM(b.total_minor) AS billed,SUM(COALESCE(p.paid,0)) AS paid,SUM(CASE WHEN b.due_date<? AND b.total_minor>COALESCE(p.paid,0) THEN 1 ELSE 0 END) AS overdue FROM chs_bills b LEFT JOIN (SELECT bill_id,SUM(amount_minor) AS paid FROM chs_bill_payments WHERE society_id=? AND reversed_at IS NULL GROUP BY bill_id) p ON p.bill_id=b.id WHERE b.society_id=? AND b.period_start=? GROUP BY b.currency ORDER BY b.currency',[$day->format('Y-m-d'),$sid,$sid,$period])->fetchAll();
-    return compact('day','zone','flats','owners','pending','visits','inside','staff','complaints','notices','bookings','parking','expiring','recent','days','finance');
+    return compact('day','zone','flats','owners','pending','visits','inside','staff','complaints','notices','bookings','parking','expiring','assetAttention','recent','days','finance');
 }
 function admin_metric(string $label,int $number,string $hint,string $href,string $theme):void {
     echo '<a class="dash-metric dash-'.$theme.'" href="'.esc($href).'"><span class="dash-metric-label">'.esc($label).'</span><strong data-dashboard-metric="'.esc($theme).'">'.esc(number_format($number)).'</strong><span class="dash-metric-hint">'.esc($hint).'<span aria-hidden="true">↗</span></span></a>';
@@ -58,6 +59,7 @@ function render_admin_dashboard(PDO $db,array $society):void {
         <a href="notices.php?status=published"><span><strong>Active announcements</strong><small>Currently visible to owners</small></span><span class="dash-count"><?=esc($m['notices'])?></span></a>
         <a href="facilities.php?status=pending"><span><strong>Facility booking requests</strong><small>Pending approval</small></span><span class="dash-count"><?=esc($m['bookings'])?></span></a>
         <a href="parking.php"><span><strong>Parking requests</strong><small>Awaiting verification</small></span><span class="dash-count"><?=esc($m['parking'])?></span></a>
+        <a href="asset-register.php"><span><strong>Assets needing attention</strong><small>Under repair or out of service</small></span><span class="dash-count"><?=esc($m['assetAttention'])?></span></a>
         <a href="vendors.php#expiring"><span><strong>Expiring vendor contracts</strong><small>Next 30 days</small></span><span class="dash-count"><?=esc($m['expiring'])?></span></a>
         <a href="staff.php"><span><strong>Active staff</strong><small>Security and maintenance</small></span><span class="dash-count"><?=esc($m['staff'])?></span></a>
         </div></section>
