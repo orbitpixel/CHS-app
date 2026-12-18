@@ -40,13 +40,13 @@ function tax_snapshot(PDO $db,int $sid,string $type,int $id,?array $q,int $issue
     sql($db,'INSERT INTO chs_tax_output(society_id,source_type,source_id,gstin,legal_name,address,state_code,sac,lines_json,base_minor,taxable_minor,cgst_minor,sgst_minor,issued_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$sid,$type,$id,$s['gstin'],$s['legal_name'],$s['address'],$s['state_code'],$s['sac'],json_encode($q['lines'],JSON_THROW_ON_ERROR),$q['base_minor'],$q['taxable_minor'],$q['cgst_minor'],$q['sgst_minor'],$issued]);
 }
 function tax_invoice(PDO $db,int $sid,string $type,int $id):?array {$r=sql($db,'SELECT * FROM chs_tax_output WHERE society_id=? AND source_type=? AND source_id=?',[$sid,$type,$id])->fetch();return $r?:null;}
-function tax_expense_fields(PDO $db,int $sid,int $gross):?array {
+function tax_expense_fields(PDO $db,int $sid,int $gross,?string $invoiceRef=null):?array {
     $data=[];foreach(['cgst','sgst','igst','itc_cgst','itc_sgst','itc_igst','tds'] as $k)$data[$k]=bill_minor(post_string($k)===''?'0':post_string($k));
     $gst=$data['cgst']+$data['sgst']+$data['igst'];$itc=$data['itc_cgst']+$data['itc_sgst']+$data['itc_igst'];
     if($gst+$data['tds']>$gross||$data['itc_cgst']>$data['cgst']||$data['itc_sgst']>$data['sgst']||$data['itc_igst']>$data['igst']||($data['igst']>0&&($data['cgst']>0||$data['sgst']>0)))throw new DomainException('GST/TDS amounts and eligible credits must be within the gross expense; do not mix IGST with CGST/SGST.');
     if($gst===0&&$data['tds']===0)return null;
     $data['supplier_gstin']=tax_gstin(post_string('supplier_gstin'),$gst>0);
-    $data['tax_reference']=clean_field('tax_reference',100,true);$data['tds_section']=clean_field('tds_section',30,$data['tds']>0);
+    $data['tax_reference']=$invoiceRef??clean_field('tax_reference',100,true);$data['tds_section']=clean_field('tds_section',30,$data['tds']>0);
     if($itc>0&&!(int)(tax_settings($db,$sid)['enabled']??0))throw new DomainException('Enable accountant-approved GST registration settings before recording eligible input credit.');
     if(post_string('tax_confirmed')!=='yes')throw new DomainException('Confirm the accountant-reviewed tax amounts.');
     return $data;
