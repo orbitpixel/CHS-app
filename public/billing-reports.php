@@ -25,7 +25,7 @@ foreach($bills as $b){
     if($b['due_date']<$today)$totals[$currency]['overdue']+=$balance;
 }
 $collections=billing_report_collections($db,$sid,$period);
-page_header('Billing reports',application_name($db),$user);
+page_header('Billing reports',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
 <nav class="mb-3"><a href="billing.php">&lsaquo; Maintenance billing</a></nav>
 <h1 class="h2 fw-bold">Billing reports</h1><p class="text-secondary"><?=esc($society['name'])?></p>

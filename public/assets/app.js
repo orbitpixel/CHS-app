@@ -171,3 +171,29 @@ jQuery(function ($) {
   type.on("change", syncPropertyFields);
   syncPropertyFields();
 });
+
+/* Mobile management navigation is non-modal and remains usable without JavaScript. */
+jQuery(function () {
+  const shell = document.body;
+  const trigger = document.getElementById("admin-menu-toggle");
+  const sidebar = document.getElementById("admin-sidebar");
+  if (!trigger || !sidebar) return;
+  const desktop = window.matchMedia("(min-width: 992px)");
+  function setOpen(open, restoreFocus) {
+    shell.classList.toggle("admin-nav-open", open);
+    trigger.setAttribute("aria-expanded", String(open));
+    if (restoreFocus && !desktop.matches) trigger.focus();
+  }
+  shell.classList.add("admin-enhanced");
+  trigger.hidden = false;
+  trigger.addEventListener("click", function () {
+    setOpen(!shell.classList.contains("admin-nav-open"), false);
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && shell.classList.contains("admin-nav-open")) setOpen(false, true);
+  });
+  sidebar.addEventListener("click", function (event) {
+    if (!desktop.matches && event.target.closest("a")) setOpen(false, false);
+  });
+  desktop.addEventListener("change", function () { setOpen(false, false); });
+});

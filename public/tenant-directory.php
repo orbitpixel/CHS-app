@@ -30,7 +30,7 @@ $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
 $params=[$sid];$where='o.society_id=?';
 if($search!==''){$where.=' AND (LOCATE(LOWER(?),LOWER(t.name))>0 OR LOCATE(LOWER(?),LOWER(o.name))>0 OR LOCATE(LOWER(?),LOWER(u.flat_number))>0)';array_push($params,$search,$search,$search);}
 $records=sql($db,'SELECT t.name,t.phone,t.email,t.start_date,t.end_date,o.id AS owner_id,o.name AS owner_name,u.wing,u.floor_no,u.flat_number FROM chs_owner_tenants t JOIN chs_flat_owners o ON o.id=t.owner_id JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id WHERE '.$where.' ORDER BY t.id DESC LIMIT 26 OFFSET '.(($page-1)*25),$params)->fetchAll();
-page_header('Resident Management · Tenants',application_name($db),$user);
+page_header('Resident Management · Tenants',application_name($db),$user,false,null,admin_workspace($db,$user));
 echo '<nav class="mb-3">'.link_button('index.php','← Dashboard','btn-outline-secondary').'</nav><h1 class="h2 fw-bold">Resident Management · Tenants</h1><p class="text-secondary">'.esc($society['name']).'</p>'.resident_management_nav($society,'tenant-directory.php');
 alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if(count($options)>1)echo panel_html('<h2 class="h5 fw-bold">Add tenant</h2><form method="post" enctype="multipart/form-data">'.tokens($sid,'add_tenant').choose('owner_id','Flat owner',$options).tenant_fields().'<div class="mb-3"><label class="form-label" for="document">Rent agreement (optional)</label><input class="form-control" type="file" name="document" id="document" accept=".pdf,.jpg,.jpeg,.png"><p class="form-text">PDF, JPEG or PNG, up to 5 MB.</p></div>'.submit_button('Add tenant').'</form>');

@@ -47,6 +47,9 @@ request("visitors.php",expected=403)
 request("index.php",dict(csrf=csrf(initial),email=email,password="wrong"),401)
 dash=login(email,password)
 assert "Synthetic Society" in dash and "Property Management" in dash
+assert 'class="admin-shell"' in dash and 'id="admin-sidebar"' in dash and 'class="admin-main"' in dash
+assert "Maintenance overview" in dash and "Visitor activity" in dash and "Needs attention" in dash
+assert 'data-dashboard-metric="flats">0<' in dash
 token=csrf(dash);sid=get_id(dash,"society_id")
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
@@ -132,6 +135,8 @@ request("admin.php",dict(csrf=token,action="grant_membership",email="resident@ex
 request("logout.php",dict(csrf=token),303)
 dash=login("manager@example.test","Synthetic-Manager!123")
 assert "Staff Management" in dash and "Resident Management" in dash
+assert 'class="admin-shell"' in dash and 'href="properties.php"' not in dash and 'href="admin.php"' not in dash
+assert 'data-dashboard-metric="flats">' in dash
 request("residents.php",expected=303,location="flat-owners.php?status=all")
 token=csrf(dash)
 request("admin.php",expected=403)
@@ -149,6 +154,7 @@ opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cooki
 dash=login("SECURITY01","Synthetic-Guard!123",security=True)
 assert "Register visitor" in dash and "Today’s visitor log" in dash
 assert "Staff Management" not in dash and "Dashboard" not in dash and "Your societies" not in dash
+assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
@@ -234,6 +240,7 @@ request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="
 opener=owner_a
 dashboard=request("owner.php")
 assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
+assert 'id="admin-sidebar"' not in dashboard
 owner_token=csrf(dashboard)
 def owner_post(view,action,expected=303,**fields):
     return request("owner.php?view="+view,dict(csrf=owner_token,owner_id=oid,action=action,**fields),expected)
@@ -431,3 +438,16 @@ request("billing-reports.php",expected=403)
 opener=manager_opener
 assert "R / AUTO-1" in request("billing-reports.php?month="+current_month)
 print("Recurring billing, disabled-by-default, safe reruns, financial reports, CSV, and society isolation passed.")
+
+# Full-screen role-aware shell and real dashboard data, including society isolation.
+opener=manager_opener
+dash=request("index.php")
+assert 'class="admin-shell"' in dash and "Maintenance overview" in dash
+assert 'data-dashboard-metric="owners">3<' in dash
+assert '<meter class="dash-meter"' in dash
+for path in ["staff.php","visitors.php","flat-owners.php","tenant-directory.php","billing.php","billing-settings.php","billing-reports.php"]:
+    assert 'class="admin-shell"' in request(path),path
+opener=managed_session
+assert 'id="admin-sidebar"' not in request("owner.php")
+assert 'id="admin-sidebar"' not in request("billing.php")
+print("Role-aware admin workspace and dashboard data passed.")
