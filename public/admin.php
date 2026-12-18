@@ -5,9 +5,9 @@ require APP_ROOT.'/app/schema.php';
 require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
 [$config,$db]=boot();
-try { $user=current_user($db); }
+try { $user=require_page_user($db); }
 catch (Throwable $e) { fail_page('Application database unavailable.'); }
-if (!$user || (int)$user['is_platform_admin']!==1) fail_page('Access denied.',403);
+if ((int)$user['is_platform_admin']!==1) fail_page('Access denied.',403);
 $errors=[];
 $roles=['society_admin','treasurer','committee','resident','security','maintenance','manager'];
 if ($_SERVER['REQUEST_METHOD']==='POST') {

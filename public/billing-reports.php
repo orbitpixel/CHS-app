@@ -5,8 +5,8 @@ require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
 require APP_ROOT.'/app/billing-reports.php';
 [$config,$db]=boot();
-$user=current_user($db);$society=$user?selected_society($db,$user):null;
-if(!$user||!can_access($society,'billing'))fail_page('Access denied.',403);
+$user=require_page_user($db);$society=selected_society($db,$user);
+if(!can_access($society,'billing'))fail_page('Access denied.',403);
 if($_SERVER['REQUEST_METHOD']!=='GET')fail_page('Method not allowed.',405);
 $sid=(int)$society['id'];$today=bill_today($society);$month=is_string($_GET['month']??null)?$_GET['month']:substr($today,0,7);
 try{$period=bill_period($month);}catch(DomainException $e){fail_page($e->getMessage(),400);}

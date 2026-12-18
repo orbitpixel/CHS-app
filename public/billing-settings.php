@@ -5,8 +5,8 @@ require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
 require APP_ROOT.'/app/billing-schedule.php';
 [$config,$db]=boot();
-$user=current_user($db);$society=$user?selected_society($db,$user):null;
-if(!$user||!can_access($society,'billing'))fail_page('Access denied.',403);
+$user=require_page_user($db);$society=selected_society($db,$user);
+if(!can_access($society,'billing'))fail_page('Access denied.',403);
 $sid=(int)$society['id'];$today=bill_today($society);$errors=[];
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();

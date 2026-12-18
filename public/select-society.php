@@ -4,10 +4,9 @@ require __DIR__.'/../app/bootstrap.php';
 require APP_ROOT.'/app/auth.php';
 [$config,$db]=boot();
 if ($_SERVER['REQUEST_METHOD']!=='POST') fail_page('Method not allowed.',405);
-verify_csrf();
 try {
-    $user=current_user($db);
-    if (!$user) fail_page('Sign in required.',403);
+    $user=require_page_user($db);
+    verify_csrf();
     $id=filter_var(post_string('society_id'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     $selected=$id?authorized_society(memberships($db,(int)$user['id']),$id):null;
     if (!$selected) fail_page('Society not found.',404);

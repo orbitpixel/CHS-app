@@ -7,7 +7,7 @@ require APP_ROOT.'/app/module-views.php';
 require APP_ROOT.'/app/owners.php';
 require APP_ROOT.'/app/owner-views.php';
 [$config,$db]=boot();
-$user=current_user($db);$o=$user?owner_by_user($db,(int)$user['id']):null;
+$user=require_page_user($db);$o=owner_by_user($db,(int)$user['id']);
 if(!$o)fail_page('Access denied.',403);
 $ready=owner_ready($o);$errors=[];
 $views=['dashboard'=>'Dashboard','family'=>'Family','vehicles'=>'Vehicles','tenants'=>'Tenants'];

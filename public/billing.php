@@ -5,7 +5,7 @@ require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
 require APP_ROOT.'/app/billing.php';
 [$config,$db]=boot();
-$user=current_user($db);if(!$user)fail_page('Sign in required.',403);
+$user=require_page_user($db);
 $owner=owner_by_user($db,(int)$user['id']);
 if($owner){
     if(!owner_ready($owner))fail_page('Owner approval required.',403);

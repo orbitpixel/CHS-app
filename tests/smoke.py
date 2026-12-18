@@ -43,7 +43,7 @@ def post(page,action,expected=303,**fields):
 email="admin@example.test";password="Synthetic-Only!12345"
 initial=request("index.php")
 assert "Sign in" in initial and "Installation token" not in initial
-request("visitors.php",expected=403)
+request("visitors.php",expected=303,location="index.php")
 request("index.php",dict(csrf=csrf(initial),email=email,password="wrong"),401)
 dash=login(email,password)
 assert "Synthetic Society" in dash and "Property Management" in dash
@@ -195,7 +195,7 @@ subprocess.check_call(["php","tests/visitor-workflow.php","restore",vid])
 post("staff","status",id=staff,record_status="inactive")
 assert "<td>Security Officer (security01)</td>" in request("visitors.php?date=all&q=Mobile+Check-in")
 opener=guard_opener
-request("visitors.php",expected=403)
+request("visitors.php",expected=303,location="index.php")
 request(photo_url,expected=403)
 request("visitor-alerts.php",expected=403)
 request("index.php",dict(csrf=csrf(request("index.php")),email="security01",password="Synthetic-Guard!123"),401)
@@ -399,7 +399,7 @@ request(bill_url,expected=404)
 opener=owner_a
 request(bill_url,expected=403)
 opener=fresh_session()
-request(bill_url,expected=403)
+request(bill_url,expected=303,location="index.php")
 opener=fresh_session()
 dashboard=login(email,password);billing_admin_token=csrf(dashboard)
 request("select-society.php",dict(csrf=billing_admin_token,society_id=other),303)
@@ -592,7 +592,7 @@ assert "Revised announcement" not in request("notices.php")
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
 assert "Revised announcement" in request(nurl)
 opener=fresh_session()
-request("notices.php",expected=403);request(nattachment,expected=403)
+request("notices.php",expected=303,location="index.php");request(nattachment,expected=403)
 print("Notice drafts, publication, schedule, inclusive expiry, attachments, acknowledgement, archive and scope passed.")
 subprocess.check_call(["php","tests/notice-expiry.php",nid])
 opener=managed_session
@@ -600,3 +600,50 @@ request(nurl,expected=404)
 opener=manager_opener
 assert "Expired" in request(nurl)
 print("Published notice expiry checked.")
+
+# Absolute four-hour sessions, separate storage, cookie lifetime and safe expiry.
+import time
+def session_cookie(browser):
+    jar=next(h.cookiejar for h in browser.handlers if isinstance(h,urllib.request.HTTPCookieProcessor))
+    return next(c for c in jar if c.name=="chs_session")
+def age_session(browser,seconds):
+    subprocess.check_call(["php","tests/session-age.php",session_cookie(browser).value,str(seconds)])
+def remaining(body):
+    return int(re.search(r'data-session-remaining="(\d+)"',body).group(1))
+opener=manager_opener
+age_session(opener,14300)
+before=request("index.php")
+assert 0<remaining(before)<=100
+cookie=session_cookie(opener)
+assert 0<remaining(request("staff.php"))<=remaining(before)
+assert session_cookie(opener).expires==cookie.expires
+age_session(opener,14400)
+request("staff.php",expected=303,location="index.php")
+assert "Your four-hour session has ended" in request("index.php")
+request("staff.php",expected=303,location="index.php")
+# A fresh login issues a persistent cookie and restores a full deadline.
+opener=fresh_session()
+fresh=login("manager@example.test","Synthetic-Manager!123")
+assert 14390<=remaining(fresh)<=14400
+assert 14390<=session_cookie(opener).expires-int(time.time())<=14400
+new_token=csrf(fresh)
+age_session(opener,14400)
+request("staff.php",dict(csrf=new_token,society_id=sid,action="create",name="Must not save",staff_role="maintenance"),303,location="index.php")
+assert "Changes were not saved" in request("index.php")
+fresh=login("manager@example.test","Synthetic-Manager!123")
+assert "Must not save" not in request("staff.php")
+# Existing authenticated owner and security sessions follow the same absolute deadline.
+opener=managed_session
+age_session(opener,14300)
+assert 0<remaining(request("owner.php"))<=100
+age_session(opener,14400)
+request("owner.php",expected=303,location="index.php")
+request(attachment,expected=403)
+opener=fresh_session()
+security_page=login("guard@example.test","Synthetic-Guard!789",security=True)
+assert 14390<=remaining(security_page)<=14400
+age_session(opener,14400)
+request("visitor-alerts.php",expected=403)
+request("visitors.php",expected=303,location="index.php")
+assert "Your four-hour session has ended" in request("index.php")
+print("Fixed four-hour sessions, cookie lifetime, no sliding extension, safe expiry and role checks passed.")
