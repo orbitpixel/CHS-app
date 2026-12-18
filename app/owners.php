@@ -19,23 +19,38 @@ function owner_email(bool $required=true):string {
     if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email address.');
     return $email;
 }
+// Caller must hold the society lock and use a transaction. Existing property
+// identifiers and floors are never overwritten by a public registration.
+function registration_property(PDO $db,int $sid,string $wing,string $flat,int $floor):array {
+    $matches=property_matching_units($db,$sid,$wing,$flat);
+    if(count($matches)>1){
+        $exact=array_values(array_filter($matches,static fn($u)=>strcasecmp($u['wing'],$wing)===0));
+        if(count($exact)!==1)throw new DomainException('More than one property matches this wing and flat number. Ask your manager to confirm the exact wing.');
+        $matches=$exact;
+    }
+    if($matches){
+        $unit=$matches[0];
+        if($unit['unit_type']!=='flat'||$unit['status']==='inactive')throw new DomainException('This property cannot be registered as an active flat. Contact your society manager.');
+        if($unit['floor_no']!==null&&(int)$unit['floor_no']!==$floor)throw new DomainException('The floor number does not match the registered property. Contact your society manager to correct it.');
+        return $unit;
+    }
+    // A newly reported flat is reserved but unavailable to billing, visitors,
+    // occupancy or parking until a manager verifies the owner's application.
+    $wing=property_wing_aliases($wing)[0];
+    sql($db,"INSERT INTO chs_units(society_id,wing,floor_no,flat_number,unit_type,status,created_at,updated_at) VALUES(?,?,?,?,'flat','pending_registration',?,?)",[$sid,$wing,$floor,$flat,time(),time()]);
+    return ['id'=>(int)$db->lastInsertId(),'society_id'=>$sid,'status'=>'pending_registration','floor_no'=>$floor];
+}
 function register_owner(PDO $db):void {
     $name=clean_field('name',120);$phone=owner_phone();$email=owner_email();
-    $slug=strtolower(clean_field('society_code',50));$wing=clean_field('wing',40,false);$flat=clean_field('flat_number',40);
+    $slug=strtolower(clean_field('society_code',50));$wing=clean_field('wing',40,false);$flat=clean_field('flat_number',40);$floor=property_floor_field(true);
     $password=post_string('password');
     if(strlen($password)<12||strlen($password)>72||str_contains($password,"\0")||$password!==post_string('confirm_password'))throw new DomainException('Use matching passwords of 12–72 bytes.');
     $hash=password_hash($password,PASSWORD_DEFAULT);
     $db->beginTransaction();
     try{
-        $unit=sql($db,"SELECT u.id,u.society_id FROM chs_units u JOIN chs_societies s ON s.id=u.society_id WHERE s.slug=? AND s.status='active' AND u.wing=? AND u.flat_number=? AND u.status='active' AND u.unit_type='flat' FOR UPDATE",[$slug,$wing,$flat])->fetch();
-        // Prefer the exact property label. Accept common single-letter wing formats
-        // only if the fallback identifies exactly one active flat in this society.
-        if(!$unit&&preg_match('/^(?:wing\s+)?([a-z])(?:\s+wing)?$/iD',$wing,$match)){
-            $letter=strtoupper($match[1]);
-            $units=sql($db,"SELECT u.id,u.society_id FROM chs_units u JOIN chs_societies s ON s.id=u.society_id WHERE s.slug=? AND s.status='active' AND u.wing IN (?,?,?) AND u.flat_number=? AND u.status='active' AND u.unit_type='flat' LIMIT 2 FOR UPDATE",[$slug,$letter,$letter.' Wing','Wing '.$letter,$flat])->fetchAll();
-            if(count($units)===1)$unit=$units[0];
-        }
-        if(!$unit)throw new DomainException('No matching active flat found. Check the society identifier, wing and flat number against Property Management, or ask your society manager.');
+        $sid=sql($db,"SELECT id FROM chs_societies WHERE slug=? AND status='active' FOR UPDATE",[$slug])->fetchColumn();
+        if(!$sid)throw new DomainException('No active society matches this identifier. Contact your society manager.');
+        $unit=registration_property($db,(int)$sid,$wing,$flat,$floor);
         if(sql($db,'SELECT id FROM chs_users WHERE email=?',[$email])->fetchColumn())throw new DomainException('Unable to create a new login. If you have an existing account or pending registration, sign in instead. Otherwise contact your society manager.');
         try{
             sql($db,'INSERT INTO chs_users(email,password_hash) VALUES(?,?)',[$email,$hash]);
@@ -54,13 +69,16 @@ function review_owner(PDO $db,int $sid,int $reviewer,int $id,string $action,bool
     if(!in_array($action,['approve','reject','revoke'],true))throw new DomainException('Invalid action.');
     $db->beginTransaction();
     try{
-        // Lock the flat first, consistently with property deactivation and owner creation.
-        $unit=sql($db,'SELECT u.id,u.status,u.unit_type FROM chs_units u JOIN chs_flat_owners o ON o.unit_id=u.id AND o.society_id=u.society_id WHERE o.id=? AND o.society_id=? FOR UPDATE',[$id,$sid])->fetch();
+        property_lock_society($db,$sid);
+        // Lock the flat consistently with property deactivation and owner creation.
+        $unit=sql($db,'SELECT u.id,u.status,u.unit_type,u.floor_no FROM chs_units u JOIN chs_flat_owners o ON o.unit_id=u.id AND o.society_id=u.society_id WHERE o.id=? AND o.society_id=? FOR UPDATE',[$id,$sid])->fetch();
         if(!$unit)throw new DomainException('Owner application unavailable.');
         $o=sql($db,'SELECT * FROM chs_flat_owners WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetch();
         if(!$o||($action==='revoke'?$o['status']!=='approved':$o['status']!=='pending'))throw new DomainException('Application status changed. Reload the page.');
         if($action==='approve'){
-            if($unit['status']!=='active'||$unit['unit_type']!=='flat')throw new DomainException('The requested flat is no longer active.');
+            if(!in_array($unit['status'],['active','pending_registration'],true)||$unit['unit_type']!=='flat')throw new DomainException('The requested flat is no longer active.');
+            if($unit['floor_no']===null)throw new DomainException('Set the property floor in Property Management before approving.');
+            if($unit['status']==='pending_registration')sql($db,"UPDATE chs_units SET status='active',updated_at=? WHERE id=? AND society_id=?",[time(),$unit['id'],$sid]);
             $existing=sql($db,"SELECT id,user_id,contact_email FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' FOR UPDATE",[$sid,$unit['id']])->fetch();
             if($existing){
                 if($existing['user_id']!==null||!$linkExisting)throw new DomainException('This flat already has an approved owner record. Confirm linking if it has no login.');
@@ -216,7 +234,7 @@ function owner_details(PDO $db,int $id):array {
 }
 
 function create_managed_owner(PDO $db,int $sid,int $reviewer):int {
-    $name=clean_field('name',120);$phone=owner_phone();$email=owner_email(false);$unitId=id_field('unit_id');
+    $name=clean_field('name',120);$phone=owner_phone();$email=owner_email(false);$unitId=post_string('unit_id')!==''?id_field('unit_id'):null;
     $password=post_string('password');$hash=null;
     if($password!==''||post_string('confirm_password')!==''){
         if($email===''||strlen($password)<12||strlen($password)>72||str_contains($password,"\0")||$password!==post_string('confirm_password'))throw new DomainException('Provide a unique email and matching passwords of 12–72 bytes to create a login.');
@@ -224,7 +242,16 @@ function create_managed_owner(PDO $db,int $sid,int $reviewer):int {
     }
     $db->beginTransaction();
     try{
-        if(!sql($db,"SELECT id FROM chs_units WHERE id=? AND society_id=? AND status='active' AND unit_type='flat' FOR UPDATE",[$unitId,$sid])->fetchColumn())throw new DomainException('Select an active flat in this society.');
+        property_lock_society($db,$sid);
+        if($unitId===null){
+            $unit=registration_property($db,$sid,clean_field('wing',40,false),clean_field('flat_number',40),property_floor_field(true));
+            $unitId=(int)$unit['id'];
+        }else{
+            if(post_string('wing')!==''||post_string('floor_no')!==''||post_string('flat_number')!=='')throw new DomainException('Choose an existing flat or enter new property details, not both.');
+            $unit=sql($db,"SELECT id,status,floor_no FROM chs_units WHERE id=? AND society_id=? AND status='active' AND unit_type='flat' FOR UPDATE",[$unitId,$sid])->fetch();
+            if(!$unit)throw new DomainException('Select an active flat in this society.');
+        }
+        if($unit['floor_no']===null)throw new DomainException('Set the property floor in Property Management before registering the owner.');
         if(sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status IN ('approved','pending') FOR UPDATE",[$sid,$unitId])->fetchColumn())throw new DomainException('This flat already has an owner record or pending application. Review the existing record first.');
         $uid=null;
         if($hash!==null){
@@ -234,6 +261,8 @@ function create_managed_owner(PDO $db,int $sid,int $reviewer):int {
             sql($db,"INSERT INTO chs_membership_roles(membership_id,role) VALUES(?,'flat_owner')",[$mid]);
         }
         sql($db,"INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,status,bike_count,car_count,created_at,reviewed_at,reviewed_by) VALUES(?,?,?,?,?,?,'approved',?,?,?,?,?)",[$uid,$sid,$unitId,$name,$phone,$email,owner_count('bike_count'),owner_count('car_count'),time(),time(),$reviewer]);
-        $id=(int)$db->lastInsertId();save_registration_household($db,$id,$sid);$db->commit();return $id;
+        $id=(int)$db->lastInsertId();save_registration_household($db,$id,$sid);
+        if($unit['status']==='pending_registration')sql($db,"UPDATE chs_units SET status='active',updated_at=? WHERE id=? AND society_id=?",[time(),$unitId,$sid]);
+        $db->commit();return $id;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }

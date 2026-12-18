@@ -91,6 +91,7 @@ function ensure_schema(PDO $db): void {
     $type=$db->query("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='chs_membership_roles' AND column_name='role'")->fetchColumn();
     if (!str_contains((string)$type,"'flat_owner'")) $db->exec("ALTER TABLE chs_membership_roles MODIFY role ENUM('society_admin','treasurer','committee','resident','security','maintenance','manager','flat_owner') NOT NULL");
     ensure_property_floor($db);
+    ensure_property_registration_status($db);
     ensure_owner_registry($db);
 }
 
@@ -102,6 +103,16 @@ function ensure_property_floor(PDO $db): void {
     $lock=$db->prepare('SELECT GET_LOCK(?,10)');$lock->execute([$name]);
     if((int)$lock->fetchColumn()!==1)throw new RuntimeException('Property migration busy.');
     try{if(!$hasFloor())$db->exec('ALTER TABLE chs_units ADD COLUMN floor_no SMALLINT NULL DEFAULT NULL AFTER wing');}
+    finally{$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$name]);}
+}
+
+function ensure_property_registration_status(PDO $db):void {
+    $has=static fn()=>str_contains((string)$db->query("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='chs_units' AND column_name='status'")->fetchColumn(),"'pending_registration'");
+    if($has())return;
+    $name='chs_property_registration_'.substr(hash('sha256',(string)$db->query('SELECT DATABASE()')->fetchColumn()),0,36);
+    $lock=$db->prepare('SELECT GET_LOCK(?,10)');$lock->execute([$name]);
+    if((int)$lock->fetchColumn()!==1)throw new RuntimeException('Property registration migration busy.');
+    try{if(!$has())$db->exec("ALTER TABLE chs_units MODIFY status ENUM('active','inactive','pending_registration') NOT NULL DEFAULT 'active'");}
     finally{$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$name]);}
 }
 
@@ -129,7 +140,7 @@ function operation_schema(): array {
  "CREATE TABLE IF NOT EXISTS chs_staff (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, phone VARCHAR(32) NOT NULL DEFAULT '', staff_role ENUM('security','maintenance') NOT NULL, shift VARCHAR(80) NOT NULL DEFAULT '', status ENUM('active','inactive') NOT NULL DEFAULT 'active', created_at BIGINT NOT NULL, created_by BIGINT UNSIGNED NOT NULL, updated_at BIGINT NOT NULL, updated_by BIGINT UNSIGNED NOT NULL, KEY staff_name(society_id,name), FOREIGN KEY(society_id) REFERENCES chs_societies(id), FOREIGN KEY(created_by) REFERENCES chs_users(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_staff_accounts (staff_id BIGINT UNSIGNED PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL UNIQUE, generation BIGINT UNSIGNED NOT NULL DEFAULT 1, created_by BIGINT UNSIGNED NOT NULL, updated_by BIGINT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(staff_id) REFERENCES chs_staff(id), FOREIGN KEY(user_id) REFERENCES chs_users(id), FOREIGN KEY(created_by) REFERENCES chs_users(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_staff_usernames (staff_id BIGINT UNSIGNED PRIMARY KEY, username VARCHAR(32) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE, FOREIGN KEY(staff_id) REFERENCES chs_staff_accounts(staff_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
- "CREATE TABLE IF NOT EXISTS chs_units (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, wing VARCHAR(40) NOT NULL DEFAULT '', floor_no SMALLINT NULL DEFAULT NULL, flat_number VARCHAR(40) NOT NULL, unit_type ENUM('flat','shop','other') NOT NULL, area_sqft DECIMAL(9,2) NULL, status ENUM('active','inactive') NOT NULL DEFAULT 'active', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, UNIQUE KEY unit_number(society_id,wing,flat_number), UNIQUE KEY unit_society(id,society_id), FOREIGN KEY(society_id) REFERENCES chs_societies(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+ "CREATE TABLE IF NOT EXISTS chs_units (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, wing VARCHAR(40) NOT NULL DEFAULT '', floor_no SMALLINT NULL DEFAULT NULL, flat_number VARCHAR(40) NOT NULL, unit_type ENUM('flat','shop','other') NOT NULL, area_sqft DECIMAL(9,2) NULL, status ENUM('active','inactive','pending_registration') NOT NULL DEFAULT 'active', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, UNIQUE KEY unit_number(society_id,wing,flat_number), UNIQUE KEY unit_society(id,society_id), FOREIGN KEY(society_id) REFERENCES chs_societies(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_residents (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, phone VARCHAR(32) NOT NULL DEFAULT '', email VARCHAR(254) NOT NULL DEFAULT '', status ENUM('active','inactive') NOT NULL DEFAULT 'active', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, UNIQUE KEY resident_society(id,society_id), KEY resident_name(society_id,name), FOREIGN KEY(society_id) REFERENCES chs_societies(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_unit_residents (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, unit_id BIGINT UNSIGNED NOT NULL, resident_id BIGINT UNSIGNED NOT NULL, relationship ENUM('owner','tenant','family','other') NOT NULL, lives_here TINYINT(1) NOT NULL, started_at BIGINT NOT NULL, ended_at BIGINT NULL, created_by BIGINT UNSIGNED NOT NULL, ended_by BIGINT UNSIGNED NULL, open_marker TINYINT GENERATED ALWAYS AS (IF(ended_at IS NULL,1,NULL)) STORED, UNIQUE KEY assignment_open(society_id,unit_id,resident_id,open_marker), KEY assignment_resident(society_id,resident_id,ended_at), FOREIGN KEY(unit_id,society_id) REFERENCES chs_units(id,society_id), FOREIGN KEY(resident_id,society_id) REFERENCES chs_residents(id,society_id), FOREIGN KEY(created_by) REFERENCES chs_users(id), FOREIGN KEY(ended_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_visit_units (visit_id BIGINT UNSIGNED PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, unit_id BIGINT UNSIGNED NOT NULL, FOREIGN KEY(visit_id,society_id) REFERENCES chs_visits(id,society_id), FOREIGN KEY(unit_id,society_id) REFERENCES chs_units(id,society_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
