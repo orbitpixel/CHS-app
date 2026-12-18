@@ -26,6 +26,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
         admin_nav_link('flat-owners.php?status=all','Resident Management','◎',$active,['flat-owners.php','residents.php','tenant-directory.php']);
     }
     if(can_access($selected,'visitors'))admin_nav_link('visitors.php','Visitor Management','↔',$active);
+    if(can_access($selected,'notices'))admin_nav_link('notices.php','Notice Board','▣',$active);
     if(can_access($selected,'complaints'))admin_nav_link('complaints.php','Complaint Management','!',$active);
     if(can_access($selected,'staff'))admin_nav_link('staff.php','Staff Management','♙',$active,['staff-credentials.php']);
     if(can_access($selected,'billing')){
