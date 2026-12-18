@@ -245,19 +245,21 @@ def try_signup(email,wing,flat,expected=400,society_code="main-society",floor="1
     return request("register-owner.php",dict(csrf=csrf(body),name="Registration Check",email=email,phone="1234567890",society_code=society_code,wing=wing,flat_number=flat,floor_no=floor,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),expected)
 def signup_owner(email,name,wing,flat,document=None,floor="1",**extra):
     opener_body=request("register-owner.php")
-    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,floor_no=floor,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",**extra),303,photo=document,photo_field="tenant_document_0")
+    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",wing=wing,flat_number=flat,floor_no=floor,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",**extra),303,photo=document,photo_field="tenant_document_0")
     body=request("index.php")
     request("index.php",dict(csrf=csrf(body),email=email,password="Synthetic-Owner!123"),303,location="owner.php")
     request("index.php",expected=303,location="owner.php")
     return request("owner.php")
 opener=fresh_session();owner_a=opener
 assert "Enter a floor number" in try_signup("owner-a@example.test","B","NEW-FLAT",floor="")
-assert "No active society" in try_signup("owner-a@example.test","B","101",society_code="missing-society")
+assert "No active society" in try_signup("owner-a@example.test","B","101",society_code="other")
 assert "floor number does not match" in try_signup("owner-a@example.test","B","101",floor="2")
 assert "This email already belongs to a login" in try_signup("admin@example.test","B","101")
 # Failed attempts must not create an account. A common wing alias must still
 # create a pending owner for the exact same property, not auto-approve it.
 registration_form=request("register-owner.php")
+assert "Synthetic Society" in registration_form and "SNCHS" in registration_form
+assert 'name="society_code"' not in registration_form
 assert all(x in registration_form for x in ['name="bike_count"','name="family_name_0"','name="tenant_document_0"','name="parking_number_0"','enctype="multipart/form-data"'])
 # A partially filled family row must roll back the owner/account and permit retry.
 request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="ROLLBACK",floor_no="1",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
@@ -284,7 +286,7 @@ opener=manager_opener;token=manager_token
 assert "ROLLBACK" not in request("properties.php?status=all")
 assert "DUPLICATE-RETRY" not in request("properties.php?status=all")
 queue=request("flat-owners.php")
-assert "Owner A" in queue and "Registration identifier: main-society" in queue
+assert "Owner A" in queue and "· SNCHS" in queue
 assert 'aria-label="Owner approval status"' in queue and "Pending approval" in queue
 assert "Owner A" in request("flat-owners.php?status=all&q=owner-a%40example.test")
 assert "Owner A" not in request("flat-owners.php?status=approved&q=owner-a%40example.test")
@@ -1194,8 +1196,8 @@ opener=notice_admin
 settings_url="society-settings.php"
 logo_url="society-logo.php?id="+sid
 logo_page=request(settings_url)
-assert "Society Settings" in logo_page and "Default CHS branding" in logo_page
-assert "Government registration number" in logo_page and "Application identifier" in logo_page
+assert "Society Settings" in logo_page and "Default SNCHS branding" in logo_page
+assert "Government registration number" in logo_page and "Short name" in logo_page
 profile_fields=dict(csrf=csrf(logo_page),society_id=sid,action="save_profile",name="Configured Test Society",registration_number="PUNE/CHS/TEST-001",address="Test Street\nTest Building",city="Pune",state="Maharashtra",postal_code="411001",phone="+91 98765 43210",email="society@example.test",contact_person="Test Secretary")
 request(settings_url,dict(profile_fields,csrf="wrong"),403)
 request(settings_url,dict(profile_fields,society_id=other),409)
@@ -1205,8 +1207,8 @@ request(settings_url,dict(profile_fields,name=""),400)
 assert "Configured Test Society" not in request("index.php")
 request(settings_url,profile_fields,303)
 profile_page=request(settings_url)
-assert all(x in profile_page for x in ["Configured Test Society","PUNE/CHS/TEST-001","Test Street","Test Building","Maharashtra","411001","+91 98765 43210","society@example.test","Test Secretary","main-society"])
-assert "Configured Test Society" in request("index.php") and "main-society" in request("flat-owners.php")
+assert all(x in profile_page for x in ["Configured Test Society","PUNE/CHS/TEST-001","Test Street","Test Building","Maharashtra","411001","+91 98765 43210","society@example.test","Test Secretary","SNCHS"])
+assert "Configured Test Society" in request("index.php") and "SNCHS" in request("flat-owners.php")
 assert "society-brand-logo" not in request("index.php")
 request(logo_url,expected=404)
 logo_fields=dict(csrf=csrf(logo_page),society_id=sid,action="upload")
@@ -1246,13 +1248,13 @@ assert request(logo_url,raw=True)==replacement
 opener=notice_admin
 request("select-society.php",dict(csrf=ct,society_id=other),303)
 other_settings=request(settings_url)
-assert "Default CHS branding" in other_settings and "PUNE/CHS/TEST-001" not in other_settings and "Other Society" in other_settings
+assert "Default SNCHS branding" in other_settings and "PUNE/CHS/TEST-001" not in other_settings and "Other Society" in other_settings
 assert 'class="society-brand-logo" src="'+logo_url+'"' not in request("index.php")
 request(settings_url,dict(logo_fields,action="remove"),409)
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
 assert "+91 99999 88888" in request(settings_url)
 request(settings_url,dict(logo_fields,action="remove"),303)
-assert "Default CHS branding" in request(settings_url)
+assert "Default SNCHS branding" in request(settings_url)
 request(logo_url,expected=404)
 opener=fresh_session()
 request(logo_url,expected=403)

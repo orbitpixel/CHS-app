@@ -48,7 +48,7 @@ page_header('Society Settings',application_name($db),$user,false,null,admin_work
         <input type="hidden" name="action" value="save_profile">
         <div class="col-12"><?php $field('name','Society name',180,'text',true); ?></div>
         <div class="col-md-7"><?php $field('registration_number','Government registration number',120); ?><div class="form-text">Enter the official registration number issued to your society.</div></div>
-        <div class="col-md-5"><label class="form-label" for="society-identifier">Application identifier</label><input id="society-identifier" class="form-control" value="<?=esc($society['slug'])?>" readonly><div class="form-text">Used for flat owner registration; cannot be changed here.</div></div>
+        <div class="col-md-5"><label class="form-label" for="society-identifier">Short name</label><input id="society-identifier" class="form-control" value="<?=esc($society['slug']===SNCHS_PRIMARY_SLUG?SNCHS_SHORT_NAME:$society['slug'])?>" readonly><div class="form-text">Owners register automatically with SNCHS; no identifier is required.</div></div>
         <div class="col-12"><hr class="my-1"><h3 class="h6 fw-bold mt-3 mb-0">Registered address</h3></div>
         <div class="col-12"><label for="profile-address" class="form-label">Address</label><textarea name="address" id="profile-address" class="form-control" rows="3" maxlength="1000"><?=esc($profile['address'])?></textarea></div>
         <div class="col-sm-4"><?php $field('city','City',120); ?></div>
@@ -71,10 +71,10 @@ page_header('Society Settings',application_name($db),$user,false,null,admin_work
                 <?php if($society['has_logo']): ?>
                     <img src="society-logo.php?id=<?=esc($sid)?>" alt="<?=esc($society['name'])?> logo" class="img-fluid">
                 <?php else: ?>
-                    <span class="brand-mark">CHS</span>
+                    <span class="brand-mark">SNCHS</span>
                 <?php endif ?>
             </div>
-            <p class="small text-secondary mt-2 mb-0"><?=$society['has_logo']?'Current logo':'Default CHS branding'?></p>
+            <p class="small text-secondary mt-2 mb-0"><?=$society['has_logo']?'Current logo':'Default SNCHS branding'?></p>
         </div>
         <div class="col-12">
             <form method="post" enctype="multipart/form-data">
@@ -92,7 +92,7 @@ page_header('Society Settings',application_name($db),$user,false,null,admin_work
                 <input type="hidden" name="society_id" value="<?=esc($sid)?>">
                 <input type="hidden" name="action" value="remove">
                 <button class="btn btn-outline-danger">Remove logo</button>
-                <span class="small text-secondary ms-2">Restores the default CHS branding.</span>
+                <span class="small text-secondary ms-2">Restores the default SNCHS branding.</span>
             </form>
             <?php endif ?>
         </div>

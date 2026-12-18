@@ -40,5 +40,5 @@ function society_logo_mark(?array $society):string {
     if(!empty($society['has_logo'])&&!empty($society['id'])){
         return '<img class="society-brand-logo" src="society-logo.php?id='.esc($society['id']).'" alt="" width="44" height="44">';
     }
-    return '<span class="brand-mark">CHS</span>';
+    return '<span class="brand-mark" aria-hidden="true">⌂</span>';
 }

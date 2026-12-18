@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/admin-shell.php';
 require_once __DIR__.'/owner-header.php';
 
-function page_header(string $title, string $brand='CHS App', ?array $user=null,bool $securityMobile=false,?array $notifications=null,?array $workspace=null,?array $brandSociety=null,?array $ownerHeader=null): void {
+function page_header(string $title, string $brand=SNCHS_SHORT_NAME, ?array $user=null,bool $securityMobile=false,?array $notifications=null,?array $workspace=null,?array $brandSociety=null,?array $ownerHeader=null): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($title).' | '.esc($brand).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css"><script defer src="assets/jquery.min.js"></script><script defer src="assets/app.js"></script></head><body class="'.($securityMobile?'security-mobile':($workspace?'admin-shell':($ownerHeader?'owner-shell':''))).'"'.($user?' data-session-remaining="'.esc(session_remaining_seconds()).'"':'').'>';
     if($workspace&&!$securityMobile&&$user){
         echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a>';
@@ -21,7 +21,7 @@ function page_header(string $title, string $brand='CHS App', ?array $user=null,b
     if ($user) echo '<form action="logout.php" method="post"><input type="hidden" name="csrf" value="'.esc(csrf()).'"><button class="btn btn-outline-secondary btn-sm">Sign out</button></form>';
     echo '</div></header><main id="main" class="container py-5">';
 }
-function page_footer(bool $securityMobile=false): void { echo '</main>'.($securityMobile?'':'<footer class="container text-secondary small py-4">CHS App &middot; Society management</footer>').'</body></html>'; }
+function page_footer(bool $securityMobile=false): void { echo '</main>'.($securityMobile?'':'<footer class="container text-secondary small py-4">SNCHS &middot; Society management</footer>').'</body></html>'; }
 function alert_list(array $errors): void {
     if (!$errors) return;
     echo '<div class="alert alert-danger" role="alert"><ul class="mb-0">';

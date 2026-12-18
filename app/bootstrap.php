@@ -2,6 +2,14 @@
 declare(strict_types=1);
 
 const APP_ROOT = __DIR__ . '/..';
+const SNCHS_NAME = 'Shanta Niketan Co-Operative Housing Society';
+const SNCHS_SHORT_NAME = 'SNCHS';
+// Preserve the existing database identifier and all foreign-key relationships.
+const SNCHS_PRIMARY_SLUG = 'main-society';
+function configured_society_name(array $config):string {
+    $name=trim($config['society_name']);
+    return $name===''||strcasecmp($name,'Housing Society')===0?SNCHS_NAME:$name;
+}
 const CHS_SESSION_SECONDS = 4 * 60 * 60;
 ini_set('display_errors', '0');
 
@@ -19,7 +27,7 @@ function fail_page(string $message, int $status = 503): never {
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
     header('Cache-Control: no-store');
-    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHS App</title><link rel="stylesheet" href="assets/app.css"><body><main><h1>CHS App</h1><p>' . esc($message) . '</p></main></body></html>';
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SNCHS</title><link rel="stylesheet" href="assets/app.css"><body><main><h1>SNCHS</h1><p>' . esc($message) . '</p></main></body></html>';
     exit;
 }
 function app_config(): array {

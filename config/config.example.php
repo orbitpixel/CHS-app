@@ -10,7 +10,7 @@ return [
     'app_key' => '', // generate: C:\xampp\php\php.exe -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
     'admin_email' => '', 
     'admin_password' => '', // temporary first sign-in password, remove after login
-    'society_name' => 'Housing Society',
+    'society_name' => 'Shanta Niketan Co-Operative Housing Society',
     'allow_local_http' => true, // never enable outside loopback development
     'db_ssl_ca' => '',
 ];
