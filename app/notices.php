@@ -90,7 +90,7 @@ function notice_list(PDO $db,array $society,?array $owner,?int $id,string $filte
     if($owner){$where.=" AND n.status='published' AND n.starts_on<=? AND (n.expires_on IS NULL OR n.expires_on>=?)";array_push($args,$today,$today);}
     if($id!==null){$where.=' AND n.id=?';$args[]=$id;}
     elseif(!$owner&&$filter!=='all'){$where.=' AND n.status=?';$args[]=$filter;}
-    return sql($db,'SELECT n.*,'.$read.' AS reads,EXISTS(SELECT 1 FROM chs_notice_attachments a WHERE a.notice_id=n.id AND a.society_id=n.society_id) AS has_attachment FROM chs_notices n WHERE '.$where.' ORDER BY FIELD(n.priority,\'urgent\',\'important\',\'normal\'),n.starts_on DESC,n.id DESC LIMIT '.($id!==null?'1':'26 OFFSET '.(($page-1)*25)),$args)->fetchAll();
+    return sql($db,'SELECT n.*,'.$read.' AS ack_count,EXISTS(SELECT 1 FROM chs_notice_attachments a WHERE a.notice_id=n.id AND a.society_id=n.society_id) AS has_attachment FROM chs_notices n WHERE '.$where.' ORDER BY FIELD(n.priority,\'urgent\',\'important\',\'normal\'),n.starts_on DESC,n.id DESC LIMIT '.($id!==null?'1':'26 OFFSET '.(($page-1)*25)),$args)->fetchAll();
 }
 function notice_mark_read(PDO $db,array $society,array $owner,int $uid,int $id):void {
     $sid=(int)$society['id'];$db->beginTransaction();
