@@ -1013,3 +1013,43 @@ assert "Synthetic Lift Co" in request(vurl)
 opener=fresh_session()
 request("vendors.php",expected=303,location="index.php");request(idoc,expected=403)
 print("Vendor profile, AMC expiry, private documents, payables, payments, GST/TDS, reversals and isolation passed.")
+
+# Asset inventory: add/edit, status and warranty filters, contract links and isolation.
+opener=facility_manager
+ap=request("asset-register.php")
+assert "Asset Management" in ap and "Add asset" in ap
+at=csrf(request("asset-register.php?new=1"))
+anew="asset-register.php?new=1"
+asset_fields=dict(csrf=at,society_id=sid,action="save",asset_code="LIFT-A-001",name="Synthetic Wing A Lift",category="lift",location="Wing A",manufacturer="Synthetic Manufacturer",model_no="X100",serial_no="TEST-100",purchased_on=pday,warranty_until=enddate,status="operational",vendor_id="",contract_id=cid,notes="Synthetic service instructions")
+request(anew,dict(asset_fields,csrf="wrong"),403)
+request(anew,dict(asset_fields,society_id=other),409)
+request(anew,dict(asset_fields,warranty_until="1900-01-01"),400)
+request(anew,dict(asset_fields,contract_id="99999999"),400)
+request(anew,asset_fields,303)
+request(anew,asset_fields,400)
+alist=request("asset-register.php?q=LIFT-A-001")
+assert "Synthetic Wing A Lift" in alist and "Synthetic Lift Co" in alist
+aid=re.search(r'asset-register.php\?id=(\d+)',alist).group(1)
+aurl="asset-register.php?id="+aid
+assert "Synthetic Manufacturer" in request(aurl)
+assert "Synthetic Wing A Lift" in request("asset-register.php?warranty=soon")
+assert "Synthetic Wing A Lift" not in request("asset-register.php?status=retired")
+request(aurl,dict(asset_fields,status="under_repair"),303)
+assert "Synthetic Wing A Lift" in request("asset-register.php?status=under_repair")
+assert "Assets needing attention" in request("index.php")
+request(aurl,dict(asset_fields,status="retired"),303)
+assert "Synthetic Wing A Lift" in request("asset-register.php?status=retired")
+assert "Synthetic Wing A Lift" not in request("asset-register.php?warranty=soon")
+opener=facility_owner
+request("asset-register.php",expected=403)
+request(aurl,expected=403)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(aurl,expected=404)
+assert "Synthetic Wing A Lift" not in request("asset-register.php")
+request(anew,dict(asset_fields,csrf=ct,society_id=other),400)
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Synthetic Wing A Lift" in request(aurl)
+opener=fresh_session()
+request("asset-register.php",expected=303,location="index.php")
+print("Asset register, warranty, vendor links, filters and society isolation passed.")

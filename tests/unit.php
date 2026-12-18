@@ -68,4 +68,14 @@ check(tax_total(tax_calculate($settings,'maintenance',['maintenance'=>750000]))=
 check(tax_total(tax_calculate($settings,'maintenance',['maintenance'=>900000]))===162000,'configured full base and split');
 check(tax_total(tax_calculate($settings,'parking',['parking'=>10000]))===1800,'separate parking rate');
 check(tax_total(tax_calculate(array_replace($settings,['enabled'=>0]),'parking',['parking'=>10000]))===0,'disabled tax unchanged');
+
+require_once APP_ROOT.'/app/assets.php';
+check(can_access(['roles'=>'manager'],'assets'), 'manager asset access');
+check(!can_access(['roles'=>'security'],'assets'), 'security cannot manage assets');
+check(!can_access(['roles'=>'flat_owner'],'assets'), 'owner cannot manage assets');
+check(asset_warranty(null,'2026-12-18','2027-01-17')[0]==='Not recorded','unknown warranty');
+check(asset_warranty('2026-12-17','2026-12-18','2027-01-17')[0]==='Expired','expired warranty');
+check(asset_warranty('2027-01-17','2026-12-18','2027-01-17')[0]==='Expires soon','inclusive warranty date');
+check(asset_warranty('2027-01-18','2026-12-18','2027-01-17')[0]==='Covered','warranty outside window');
+
 echo "Unit checks passed.\n";

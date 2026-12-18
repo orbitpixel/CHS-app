@@ -89,7 +89,7 @@ function selected_society(PDO $db, array $user): ?array {
 function can_access(?array $society,string $page): bool {
     if (!$society) return false;
     $roles=array_map('trim',explode(',',(string)($society['roles']??'')));
-    return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors','flat-owners','billing','complaints','notices','facilities','parking','finance'],true)) || ($page==='visitors' && in_array('security',$roles,true));
+    return in_array('society_admin',$roles,true) || (in_array('manager',$roles,true) && in_array($page,['staff','visitors','flat-owners','billing','complaints','notices','facilities','parking','finance','assets'],true)) || ($page==='visitors' && in_array('security',$roles,true));
 }
 
 function security_only(?array $society): bool {

@@ -35,6 +35,7 @@ function create_schema(PDO $db): void {
     foreach (finance_schema() as $sql) $db->exec($sql);
     foreach (tax_schema() as $sql) $db->exec($sql);
     foreach (vendor_schema() as $sql) $db->exec($sql);
+    foreach (asset_schema() as $sql) $db->exec($sql);
 }
 function validate_install(array $values): array {
     $errors = [];
@@ -82,7 +83,7 @@ function application_name(PDO $db): string {
 }
 
 function ensure_schema(PDO $db): void {
-    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments','chs_notices','chs_notice_attachments','chs_notice_reads','chs_facilities','chs_facility_bookings','chs_facility_events','chs_parking_spaces','chs_parking_claims','chs_parking_assignments','chs_parking_charges','chs_parking_payments','chs_finance_vouchers','chs_finance_attachments','chs_tax_settings','chs_tax_output','chs_tax_expenses','chs_tax_movements','chs_vendors','chs_vendor_contracts','chs_vendor_contract_docs','chs_vendor_invoices','chs_vendor_invoice_docs','chs_vendor_payments'] as $table) {
+    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments','chs_billing_schedules','chs_complaints','chs_complaint_events','chs_complaint_attachments','chs_notices','chs_notice_attachments','chs_notice_reads','chs_facilities','chs_facility_bookings','chs_facility_events','chs_parking_spaces','chs_parking_claims','chs_parking_assignments','chs_parking_charges','chs_parking_payments','chs_finance_vouchers','chs_finance_attachments','chs_tax_settings','chs_tax_output','chs_tax_expenses','chs_tax_movements','chs_vendors','chs_vendor_contracts','chs_vendor_contract_docs','chs_vendor_invoices','chs_vendor_invoice_docs','chs_vendor_payments','chs_assets'] as $table) {
         if (!table_exists($db,$table)) { create_schema($db); break; }
     }
     // Append roles without changing any existing ENUM positions or memberships.
@@ -204,5 +205,22 @@ function vendor_schema():array {
         "CREATE TABLE IF NOT EXISTS chs_vendor_invoices (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, vendor_id BIGINT UNSIGNED NOT NULL, contract_id BIGINT UNSIGNED NULL, vendor_name VARCHAR(180) NOT NULL, supplier_gstin CHAR(15) NOT NULL DEFAULT '', supplier_pan CHAR(10) NOT NULL DEFAULT '', invoice_no VARCHAR(100) NOT NULL, invoice_date DATE NOT NULL, due_date DATE NOT NULL, expense_account VARCHAR(32) NOT NULL, description VARCHAR(250) NOT NULL, base_minor BIGINT UNSIGNED NOT NULL, gross_minor BIGINT UNSIGNED NOT NULL, cgst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, sgst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, igst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, itc_cgst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, itc_sgst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, itc_igst_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, tds_minor BIGINT UNSIGNED NOT NULL DEFAULT 0, tds_section VARCHAR(30) NOT NULL DEFAULT '', currency CHAR(3) NOT NULL, request_key CHAR(32) CHARACTER SET ascii NOT NULL, recorded_at BIGINT NOT NULL, recorded_by BIGINT UNSIGNED NOT NULL, reversed_at BIGINT NULL, reversed_by BIGINT UNSIGNED NULL, reversal_reason VARCHAR(200) NULL, active_invoice_no VARCHAR(100) GENERATED ALWAYS AS (IF(reversed_at IS NULL,invoice_no,NULL)) STORED, UNIQUE KEY vendor_invoice_number(vendor_id,active_invoice_no), UNIQUE KEY vendor_invoice_request(society_id,request_key), UNIQUE KEY vendor_invoice_society(id,society_id), KEY vendor_invoice_date(society_id,invoice_date), FOREIGN KEY(vendor_id,society_id) REFERENCES chs_vendors(id,society_id), FOREIGN KEY(contract_id,society_id) REFERENCES chs_vendor_contracts(id,society_id), FOREIGN KEY(recorded_by) REFERENCES chs_users(id), FOREIGN KEY(reversed_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS chs_vendor_invoice_docs (invoice_id BIGINT UNSIGNED PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, mime_type VARCHAR(40) NOT NULL, file_name VARCHAR(180) NOT NULL, file_bytes MEDIUMBLOB NOT NULL, FOREIGN KEY(invoice_id,society_id) REFERENCES chs_vendor_invoices(id,society_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS chs_vendor_payments (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, invoice_id BIGINT UNSIGNED NOT NULL, amount_minor BIGINT UNSIGNED NOT NULL, method ENUM('cash','cheque','bank_transfer','upi') NOT NULL, reference_no VARCHAR(100) NOT NULL DEFAULT '', payment_date DATE NOT NULL, request_key CHAR(32) CHARACTER SET ascii NOT NULL, recorded_at BIGINT NOT NULL, recorded_by BIGINT UNSIGNED NOT NULL, reversed_at BIGINT NULL, reversed_by BIGINT UNSIGNED NULL, reversal_reason VARCHAR(200) NULL, UNIQUE KEY vendor_payment_request(invoice_id,request_key), KEY vendor_payments(invoice_id,society_id,reversed_at), FOREIGN KEY(invoice_id,society_id) REFERENCES chs_vendor_invoices(id,society_id), FOREIGN KEY(recorded_by) REFERENCES chs_users(id), FOREIGN KEY(reversed_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ];
+}
+
+function asset_schema():array {
+    return [
+        "CREATE TABLE IF NOT EXISTS chs_assets (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL,
+            asset_code VARCHAR(40) NOT NULL, name VARCHAR(150) NOT NULL, category VARCHAR(32) NOT NULL,
+            location VARCHAR(150) NOT NULL, manufacturer VARCHAR(100) NOT NULL DEFAULT '', model_no VARCHAR(100) NOT NULL DEFAULT '', serial_no VARCHAR(100) NOT NULL DEFAULT '',
+            purchased_on DATE NULL, warranty_until DATE NULL, status ENUM('operational','under_repair','out_of_service','retired') NOT NULL DEFAULT 'operational',
+            vendor_id BIGINT UNSIGNED NULL, contract_id BIGINT UNSIGNED NULL, notes VARCHAR(500) NOT NULL DEFAULT '',
+            created_at BIGINT NOT NULL, created_by BIGINT UNSIGNED NOT NULL, updated_at BIGINT NOT NULL, updated_by BIGINT UNSIGNED NOT NULL,
+            UNIQUE KEY asset_code_unique(society_id,asset_code), UNIQUE KEY asset_society(id,society_id), KEY asset_status(society_id,status), KEY asset_warranty(society_id,warranty_until),
+            FOREIGN KEY(society_id) REFERENCES chs_societies(id), FOREIGN KEY(vendor_id,society_id) REFERENCES chs_vendors(id,society_id),
+            FOREIGN KEY(contract_id,society_id) REFERENCES chs_vendor_contracts(id,society_id),
+            FOREIGN KEY(created_by) REFERENCES chs_users(id), FOREIGN KEY(updated_by) REFERENCES chs_users(id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ];
 }
