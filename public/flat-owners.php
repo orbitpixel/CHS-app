@@ -55,6 +55,7 @@ if($detail){
         $html.='<form method="post" action="flat-owners.php?id='.$oid.'">'.tokens($sid,'revoke',$oid).submit_button('Revoke owner access','btn-outline-danger').'</form>';
     }
     $editable=$o['status']==='approved';
+    if($editable)$html.='<p><a href="parking.php?owner_id='.$oid.'">Parking assignments and charges</a></p>';
     if($editable)$html.='<p class="mt-3">Login: '.esc($o['login_email']??'Not created').'</p>';
     echo panel_html($html);
     if($editable)echo panel_html('<h2 class="h5 fw-bold">Edit owner details</h2><form method="post" action="flat-owners.php?id='.$oid.'">'.owner_form_tokens($oid,'edit_profile',null,$sid).'<div class="row g-2">'.col(field('name','Owner name',$o['name'])).col(field('phone','Phone',$o['phone'],32,true,'tel')).col(field('email','Contact email (optional)',$o['email'],254,false,'email')).'</div>'.submit_button('Save owner details').'</form>');

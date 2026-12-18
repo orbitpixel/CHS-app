@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,7 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403);request("facilities.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -712,3 +712,83 @@ assert "Cancelled" in request(burl)
 opener=fresh_session()
 request("facilities.php",expected=303,location="index.php")
 print("Facility configuration, booking, overlap protection, idempotency, approval, rejection, cancellation and isolation passed.")
+
+# Parking inventory, owner claims, owner/tenant allocation, recurring charges,
+# payment history, release and private society/owner scope.
+opener=facility_manager
+p=request("parking.php");pt=csrf(p)
+assert "Open car parking" in p and "Common bike parking" in p
+assert "Parking requests" in request("index.php")
+def parking_post(action,expected=303,**fields):
+    return request("parking.php",dict(csrf=pt,society_id=sid,action=action,**fields),expected)
+parking_post("add_spaces",vehicle_type="car",parking_number="C-",count="2",start_number="1")
+parking_post("add_spaces",vehicle_type="bike",parking_number="B-",count="3",start_number="1")
+parking_post("add_spaces",400,vehicle_type="car",parking_number="C-",count="2",start_number="1")
+p=request("parking.php")
+car=re.search(r'<option value="(\d+)">C-1 · Open car parking</option>',p).group(1)
+bike=re.search(r'<option value="(\d+)">B-1 · Common bike parking</option>',p).group(1)
+pmonth=re.search(r'name="first_month"[^>]*value="(\d{4}-\d{2})"',p).group(1)
+pday=re.search(r'name="due_date"[^>]*value="(\d{4}-\d{2}-\d{2})"',p).group(1)
+opener=facility_owner
+p=request("owner.php?view=vehicles")
+assert "Parking number" in p and 'action="parking.php"' in p
+p=request("parking.php")
+claim=dict(csrf=csrf(p),society_id=sid,action="claim",vehicle_type="car",parking_number="c-1",vehicle_registration="MH12 XX 1234")
+request("parking.php",claim,303)
+request("parking.php",claim,400)
+assert "C-1" in request("parking.php") and "Pending" in request("parking.php")
+request("parking.php",dict(claim,action="add_spaces"),403)
+opener=owner_b
+assert "MH12 XX 1234" not in request("parking.php")
+opener=facility_manager
+p=request("parking.php")
+claimid=re.search(r'name="claim_id" value="(\d+)"',p).group(1)
+common=dict(owner_id=managed_id,tenant_id="",billing_cycle="monthly",rate="250",first_month=pmonth,vehicle_registration="",claim_id=claimid)
+parking_post("assign",400,space_id=bike,**common)
+parking_post("assign",space_id=car,**common)
+parking_post("assign",400,space_id=car,**dict(common,claim_id=""))
+parking_post("toggle_space",400,space_id=car,active="0")
+annual=dict(common,billing_cycle="yearly",rate="1200",tenant_id=managed_tid,claim_id="",vehicle_registration="MH12 BIKE")
+parking_post("assign",400,space_id=bike,**dict(annual,owner_id=oid_b))
+parking_post("assign",space_id=bike,**annual)
+p=request("parking.php")
+assert "Managed Tenant Updated" in p and "MH12 XX 1234" in p
+parking_post("generate",month=pmonth,due_date=pday)
+parking_post("generate",month=pmonth,due_date=pday)
+p=request("parking.php")
+cids=re.findall(r'parking.php\?charge=(\d+)',p)
+assert len(cids)==2
+chargepages=[request("parking.php?charge="+x) for x in cids]
+ci=next(i for i,q in enumerate(chargepages) if "C-1" in q)
+cpage=chargepages[ci];curl="parking.php?charge="+cids[ci]
+assert "250.00" in cpage
+assert "1,200.00" in chargepages[1-ci]
+pmt=dict(csrf=csrf(cpage),society_id=sid,action="record",amount="100",method="cash",reference_no="",payment_date=pday,request_key=get_id(cpage,"request_key"))
+request(curl,dict(pmt,amount="251"),400)
+request(curl,pmt,303);request(curl,pmt,303)
+assert "150.00" in request(curl)
+opener=owner_b
+request(curl,expected=404)
+opener=facility_owner
+assert "250.00" in request(curl) and "150.00" in request(curl)
+assert "Managed Tenant Updated" in request("parking.php")
+request(curl,dict(pmt,csrf=csrf(request(curl))),403)
+opener=facility_manager
+cpage=request(curl)
+pid=get_id(cpage,"payment_id")
+request(curl,dict(csrf=pt,society_id=sid,action="reverse",payment_id=pid,reason="Correction"),303)
+assert "Reversed: Correction" in request(curl)
+p=request("parking.php")
+aid=re.search(r'name="assignment_id" value="(\d+)"',p).group(1)
+parking_post("release",assignment_id=aid,reason="Parking returned")
+assert "Released" in request("parking.php") and "250.00" in request(curl)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(curl,expected=404)
+request("parking.php?owner_id="+managed_id,expected=404)
+assert "C-1" not in request("parking.php")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "C-1" in request(curl)
+opener=fresh_session()
+request("parking.php",expected=303,location="index.php")
+print("Parking inventory, owner claims, tenant allocation, monthly/yearly billing, duplicate protection, payment reversal and role isolation passed.")
