@@ -197,3 +197,23 @@ jQuery(function () {
   });
   desktop.addEventListener("change", function () { setOpen(false, false); });
 });
+
+/* Server enforces the absolute four-hour login; leave even an idle open page. */
+jQuery(function () {
+  const raw = document.body.dataset.sessionRemaining;
+  if (raw === undefined || !/^\d+$/.test(raw)) return;
+  const deadline = Date.now() + (Number(raw) + 1) * 1000;
+  let timer;
+  function checkSession() {
+    clearTimeout(timer);
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      window.location.replace("index.php?expired=1");
+      return;
+    }
+    timer = setTimeout(checkSession, left);
+  }
+  checkSession();
+  document.addEventListener("visibilitychange", checkSession);
+  window.addEventListener("pageshow", checkSession);
+});

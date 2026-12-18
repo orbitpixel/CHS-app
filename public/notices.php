@@ -5,7 +5,7 @@ require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
 require APP_ROOT.'/app/notices.php';
 [$config,$db]=boot();
-$user=current_user($db);if(!$user)fail_page('Access denied.',403);
+$user=require_page_user($db);
 [$society,$owner]=notice_scope($db,$user);$sid=(int)$society['id'];$uid=(int)$user['id'];$today=notice_today($society);$errors=[];
 $id=isset($_GET['id'])?filter_var($_GET['id'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]):null;
 if(isset($_GET['id'])&&!$id)fail_page('Notice not found.',404);

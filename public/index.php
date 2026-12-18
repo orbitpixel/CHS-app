@@ -38,7 +38,7 @@ $notice=take_flash();
 if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if (!$user): ?>
 <div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5"><h1 class="h2 fw-bold">Sign in</h1><p class="text-secondary mb-4">Access your housing society workspace.</p>
-<?php alert_list($errors); ?>
+<?php $authNotice=(string)($_SESSION['auth_notice']??'');unset($_SESSION['auth_notice']);if($authNotice===''&&($_GET['expired']??null)==='1')$authNotice='Your four-hour session has ended. Please sign in again.';if($authNotice!=='')echo '<div class="alert alert-info" role="status">'.esc($authNotice).'</div>';alert_list($errors); ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=esc(csrf())?>">
 <div class="mb-3"><label class="form-label" for="email">Email or username</label><input class="form-control" type="text" name="email" id="email" value="<?=esc($email)?>" required autocomplete="username" maxlength="254"></div>
 <div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" type="password" name="password" id="password" required autocomplete="current-password" maxlength="72"></div>

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const APP_ROOT = __DIR__ . '/..';
+const CHS_SESSION_SECONDS = 4 * 60 * 60;
 ini_set('display_errors', '0');
 
 function esc(mixed $value): string {
@@ -52,6 +53,23 @@ function db(array $config): PDO {
     return new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['db_host'], $config['db_port'], $config['db_name']),
         $config['db_user'], $config['db_password'], $options);
 }
+// Keep CHS sessions separate from other PHP apps that may use a short GC lifetime.
+function configure_session_storage():void {
+    $path=APP_ROOT.'/config/.sessions';
+    if(!is_dir($path)&&!@mkdir($path,0700,true)&&!is_dir($path))fail_page('Session directory unavailable. Check server permissions.');
+    if(!is_writable($path))fail_page('Session directory is not writable. Contact your server administrator.');
+    ini_set('session.save_handler','files');
+    session_save_path($path);
+    ini_set('session.gc_maxlifetime',(string)CHS_SESSION_SECONDS);
+    ini_set('session.gc_probability','1');
+    ini_set('session.gc_divisor','100');
+    if(ini_get('session.save_handler')!=='files'||session_save_path()!==$path||(int)ini_get('session.gc_maxlifetime')<CHS_SESSION_SECONDS)fail_page('Session storage configuration unavailable.');
+}
+function session_remaining_seconds():int {
+    $login=$_SESSION['login_at']??null;
+    if(!is_int($login)||$login>time())return 0;
+    return max(0,CHS_SESSION_SECONDS-(time()-$login));
+}
 function boot(): array {
     if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET',['GET','POST'],true)) fail_page('Method not allowed.',405);
     header('Content-Type: text/html; charset=UTF-8');
@@ -66,10 +84,15 @@ function boot(): array {
     ini_set('display_errors', '0');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
+    configure_session_storage();
     session_name('chs_session');
-    session_set_cookie_params(['lifetime'=>0,'path'=>rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'] ?? '/')),'/').'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
+    session_set_cookie_params(['lifetime'=>CHS_SESSION_SECONDS,'path'=>rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'] ?? '/')),'/').'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
     if (!session_start()) fail_page('Session storage is unavailable.');
-    if (isset($_SESSION['login_at']) && time()-$_SESSION['login_at']>43200) { $_SESSION=[]; session_regenerate_id(true); }
+    if (isset($_SESSION['user_id']) && session_remaining_seconds()===0) {
+        $_SESSION=[];
+        if(!session_regenerate_id(true))fail_page('Session storage unavailable.');
+        $_SESSION['auth_notice']='Your four-hour session has ended. Please sign in again.';
+    }
     if (!isset($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
     try { $database=db($config); require_once APP_ROOT.'/app/schema.php'; ensure_schema($database); return [$config, $database]; }
     catch (Throwable $e) { fail_page('Database connection failed. Check the server configuration and database user permissions.'); }

@@ -7,8 +7,8 @@ require APP_ROOT.'/app/module-views.php';
 require APP_ROOT.'/app/owners.php';
 require APP_ROOT.'/app/owner-views.php';
 [$config,$db]=boot();
-$user=current_user($db);$society=$user?selected_society($db,$user):null;
-if(!$user||!can_access($society,'flat-owners'))fail_page('Access denied.',403);
+$user=require_page_user($db);$society=selected_society($db,$user);
+if(!can_access($society,'flat-owners'))fail_page('Access denied.',403);
 $sid=(int)$society['id'];$errors=[];
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();

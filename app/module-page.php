@@ -7,7 +7,7 @@ require_once APP_ROOT.'/app/modules.php';
 require_once APP_ROOT.'/app/module-views.php';
 require_once APP_ROOT.'/app/owner-views.php';
 [$config,$db]=boot();
-$user=current_user($db); if(!$user)fail_page('Sign in required.',403);
+$user=require_page_user($db);
 $society=selected_society($db,$user);
 if($module==='residents'&&!can_access($society,'residents')&&can_access($society,'flat-owners')&&$_SERVER['REQUEST_METHOD']==='GET')redirect_to('flat-owners.php?status=all');
 if(!can_access($society,$module))fail_page('Access denied. Select an authorized society.',403);
