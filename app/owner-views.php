@@ -111,17 +111,23 @@ function registration_row(string $kind,string $i):string {
     $html=str_replace('class="mb-3"','class="mb-3 col-md-6"',$html);
     return '<div class="border rounded p-3 mb-2" data-registration-row="'.$i.'"><div class="row">'.$html.'</div><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-registration-row>Clear / remove</button></div>';
 }
-function registration_section(string $kind,string $title,string $hint):string {
-    $rows=registration_rows($kind);if(!$rows)$rows=[0];
-    $html='<fieldset class="mb-4" data-registration-section><legend class="h6 fw-bold">'.esc($title).'</legend><p class="form-text">'.esc($hint).'</p><div data-registration-rows>';
-    foreach($rows as $i)$html.=registration_row($kind,(string)$i);
-    return $html.'</div><template data-registration-template>'.registration_row($kind,'__INDEX__').'</template><button type="button" class="btn btn-sm btn-outline-primary" data-add-registration-row>Add another</button></fieldset>';
+function registration_section(string $kind,string $title,string $hint,bool $accordion=false):string {
+    $entered=registration_rows($kind);$rows=$entered?:[0];
+    $body='<p class="form-text mt-0">'.esc($hint).'</p><div data-registration-rows>';
+    foreach($rows as $i)$body.=registration_row($kind,(string)$i);
+    $body.='</div><template data-registration-template>'.registration_row($kind,'__INDEX__').'</template><button type="button" class="btn btn-sm btn-outline-primary" data-add-registration-row>Add another</button>';
+    if(!$accordion)return '<fieldset class="mb-4" data-registration-section><legend class="h6 fw-bold">'.esc($title).'</legend>'.$body.'</fieldset>';
+    $id='registration-'.$kind;
+    // All sections remain visible without JavaScript. The local accordion
+    // enhancement collapses empty sections and leaves submitted data visible.
+    return '<div class="accordion-item" data-registration-section data-registration-expanded="'.($entered?'true':'false').'"><h2 class="accordion-header" id="'.$id.'-heading"><button class="accordion-button" type="button" aria-expanded="true" aria-controls="'.$id.'-panel" data-registration-toggle disabled>'.esc($title).'</button></h2><div id="'.$id.'-panel" class="accordion-collapse collapse show" aria-labelledby="'.$id.'-heading"><div class="accordion-body"><fieldset aria-labelledby="'.$id.'-heading">'.$body.'</fieldset></div></div></div>';
 }
-function registration_household_fields():string {
-    return '<fieldset class="mb-4"><legend class="h6 fw-bold">Vehicles</legend><div class="row"><div class="col-md-6">'.field('bike_count','Number of bikes',post_string('bike_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div><div class="col-md-6">'.field('car_count','Number of cars',post_string('car_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div></div></fieldset>'.
-        registration_section('family','Family members (optional)','Enter each family member’s name and relationship. Leave blank if none.').
-        registration_section('parking','Parking numbers (optional)','Submit existing parking numbers for separate review; no parking is assigned automatically.').
-        registration_section('tenant','Tenant details (optional)','If the flat is rented, enter the tenant details and upload a rent agreement, if available. PDF, JPEG or PNG, up to 5 MB each. Only share documents you are authorised to provide. Reattach files if the form returns an error.');
+function registration_household_fields(bool $accordion=false):string {
+    $vehicles='<fieldset class="mb-4"><legend class="h6 fw-bold">Vehicles</legend><div class="row"><div class="col-md-6">'.field('bike_count','Number of bikes',post_string('bike_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div><div class="col-md-6">'.field('car_count','Number of cars',post_string('car_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div></div></fieldset>';
+    $sections=registration_section('family','Family members (optional)','Enter each family member’s name and relationship. Leave blank if none.',$accordion).
+        registration_section('parking','Parking numbers (optional)','Submit existing parking numbers for separate review; no parking is assigned automatically.',$accordion).
+        registration_section('tenant','Tenant details (optional)','If the flat is rented, enter the tenant details and upload a rent agreement, if available. PDF, JPEG or PNG, up to 5 MB each. Only share documents you are authorised to provide. Reattach files if the form returns an error.',$accordion);
+    return $vehicles.($accordion?'<div class="accordion mb-4" id="registration-household" data-registration-accordion>'.$sections.'</div>':$sections);
 }
 function render_registration_parking(PDO $db,int $sid,int $owner):void {
     $rows='';

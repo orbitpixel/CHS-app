@@ -49,7 +49,7 @@ page_header('Register as a flat owner',application_name($db));
 <p class="form-text mb-0">Select your wing, then flat number. If your flat is missing, contact the society manager to add it.</p>
 <?php if(!$flats): ?><p class="alert alert-warning mt-2 mb-0">No flats are available yet. Ask the administrator or manager to configure Property Management before registering.</p><?php endif ?>
 </fieldset>
-<?=registration_household_fields()?>
+<?=registration_household_fields(true)?>
 <h2 class="h6 fw-bold">Login credentials</h2>
 <?=field('password','Password','',72,true,'password','minlength="12" autocomplete="new-password"')?>
 <?=field('confirm_password','Confirm password','',72,true,'password','minlength="12" autocomplete="new-password"')?>
