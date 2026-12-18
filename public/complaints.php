@@ -25,7 +25,7 @@ $rows=complaint_query($db,$sid,$owner,$id,$status,$page);
 if($id!==null&&!$rows)fail_page('Complaint not found.',404);
 $zone=new DateTimeZone($society['timezone']);
 $when=static fn($time)=>(new DateTimeImmutable('@'.$time))->setTimezone($zone)->format('d M Y, g:i A');
-page_header('Complaint Management',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user),$owner?society_logo_context($db,$sid):null);
+page_header('Complaint Management',application_name($db),$user,false,null,$owner?null:admin_workspace($db,$user),$owner?society_logo_context($db,$sid):null,$owner?owner_header_context($db,$owner,'complaints.php'):null);
 ?>
 <nav class="mb-3"><a href="<?= $owner?'owner.php':'index.php' ?>">&lsaquo; Dashboard</a><?php if($id!==null): ?> · <a href="complaints.php">All complaints</a><?php endif ?></nav>
 <h1 class="h2 fw-bold"><?= $owner?'My complaints':'Complaint Management' ?></h1><p class="text-secondary"><?=esc($society['name'])?></p>

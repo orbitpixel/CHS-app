@@ -262,3 +262,37 @@ jQuery(function ($) {
     section.querySelector("[data-add-registration-row]").disabled = false;
   });
 });
+
+/* Owner navigation uses ordinary links and a native details popover. */
+jQuery(function ($) {
+  const header=document.querySelector("[data-owner-header]");
+  if (!header) return;
+  const toggle=header.querySelector(".owner-menu-toggle");
+  const notices=header.querySelector(".owner-notifications");
+  const trigger=notices.querySelector("summary");
+  const mobile=window.matchMedia("(max-width:991px)");
+  const setMenu=(open)=>{
+    header.dataset.menuOpen=String(open);
+    toggle.setAttribute("aria-expanded",String(open));
+  };
+  header.dataset.enhanced="true";
+  setMenu(!mobile.matches);
+  const sync=()=>setMenu(!mobile.matches);
+  if (mobile.addEventListener) mobile.addEventListener("change",sync);
+  else mobile.addListener(sync);
+  toggle.addEventListener("click",()=>{
+    notices.open=false;
+    setMenu(header.dataset.menuOpen!=="true");
+  });
+  notices.addEventListener("toggle",()=>{
+    if(notices.open&&mobile.matches) setMenu(false);
+  });
+  document.addEventListener("click",event=>{
+    if(notices.open&&!notices.contains(event.target)) notices.open=false;
+  });
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape") return;
+    if(notices.open){notices.open=false;trigger.focus();}
+    else if(mobile.matches&&header.dataset.menuOpen==="true"){setMenu(false);toggle.focus();}
+  });
+});
