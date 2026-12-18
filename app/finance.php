@@ -4,6 +4,8 @@ require_once __DIR__.'/billing-reports.php';
 
 const FIN_ACCOUNTS=[
     'cash'=>['Cash','asset'],'bank'=>['Bank','asset'],'receivable'=>['Member receivables','asset'],
+    'input_cgst'=>['Eligible input CGST','asset'],'input_sgst'=>['Eligible input SGST','asset'],'input_igst'=>['Eligible input IGST','asset'],
+    'gst_cgst'=>['Output CGST payable','liability'],'gst_sgst'=>['Output SGST payable','liability'],'gst_igst'=>['Output IGST payable','liability'],'tds_payable'=>['TDS payable','liability'],
     'other_assets'=>['Other assets (opening)','asset'],'payable'=>['Other liabilities (opening)','liability'],
     'opening_equity'=>['Opening balances / accumulated funds','equity'],
     'maintenance'=>['Maintenance income','income'],'parking'=>['Parking income','income'],
@@ -13,7 +15,7 @@ const FIN_ACCOUNTS=[
     'security'=>['Security expenses','expense'],'staff'=>['Staff salaries','expense'],
     'electricity'=>['Electricity','expense'],'water'=>['Water','expense'],'repairs'=>['Repairs & maintenance','expense'],
     'lift'=>['Lift maintenance','expense'],'vendor'=>['Vendor payments','expense'],'insurance'=>['Insurance','expense'],
-    'administration'=>['Administration','expense'],'bank_fees'=>['Bank charges','expense'],'other_expense'=>['Other expenses','expense']
+    'income_tax'=>['Income tax paid','expense'],'administration'=>['Administration','expense'],'bank_fees'=>['Bank charges','expense'],'other_expense'=>['Other expenses','expense']
 ];
 const FIN_KINDS=['income'=>'Receipt voucher','expense'=>'Payment voucher','transfer'=>'Cash / bank transfer','opening'=>'Opening balance'];
 const FIN_REPORTS=['summary'=>'Overview','income'=>'Income & expenditure','journal'=>'General journal','cash'=>'Cash book','bank'=>'Bank book','members'=>'Member ledger','trial'=>'Trial balance','balance'=>'Balance sheet','vouchers'=>'Vouchers'];
@@ -75,8 +77,9 @@ function finance_post_voucher(PDO $db,array $society,int $uid):int {
         $old=sql($db,'SELECT id FROM chs_finance_vouchers WHERE society_id=? AND request_key=?',[$sid,$request])->fetchColumn();
         if($old){$db->commit();return (int)$old;}
         if($kind==='opening'&&sql($db,"SELECT id FROM chs_finance_vouchers WHERE society_id=? AND currency=? AND kind='opening' AND reversed_at IS NULL AND (debit_account=? OR credit_account=?)",[$sid,$society['currency'],$account,$account])->fetchColumn())throw new DomainException('An active opening balance already exists for that account and currency. Reverse the incorrect entry first.');
+        $tax=$kind==='expense'?tax_expense_fields($db,$sid,$amount):null;if($tax&&$society['currency']!=='INR')throw new DomainException('Indian tax recording requires INR.');
         sql($db,'INSERT INTO chs_finance_vouchers(society_id,kind,debit_account,credit_account,amount_minor,currency,entry_date,party,description,reference_no,request_key,recorded_at,recorded_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',[$sid,$kind,$debit,$credit,$amount,$society['currency'],$date,$party,$description,$reference,$request,time(),$uid]);
-        $id=(int)$db->lastInsertId();
+        $id=(int)$db->lastInsertId();tax_store_expense($db,$sid,$id,$tax);
         if($file){$s=$db->prepare('INSERT INTO chs_finance_attachments(voucher_id,society_id,mime_type,file_name,file_bytes) VALUES(?,?,?,?,?)');$s->bindValue(1,$id,PDO::PARAM_INT);$s->bindValue(2,$sid,PDO::PARAM_INT);$s->bindValue(3,$file['mime']);$s->bindValue(4,$file['name']);$s->bindValue(5,$file['bytes'],PDO::PARAM_LOB);$s->execute();}
         $db->commit();return $id;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
@@ -103,14 +106,19 @@ function finance_ledger(PDO $db,array $society,string $asof):array {
     $cutoff=(new DateTimeImmutable($asof,$zone))->modify('+1 day')->getTimestamp();
     $entries=[];$db->beginTransaction();
     try{
+        $output=[];foreach(sql($db,'SELECT * FROM chs_tax_output WHERE society_id=? AND issued_at<?',[$sid,$cutoff])->fetchAll() as $t)$output[$t['source_type'].'-'.$t['source_id']]=$t;
         $bills=sql($db,'SELECT * FROM chs_bills WHERE society_id=? AND issued_at<?',[$sid,$cutoff])->fetchAll();
         foreach($bills as $b){
             $ref='INV-'.$b['id'];$date=finance_date((int)$b['issued_at'],$society);
             foreach(['maintenance'=>'maintenance','parking'=>'parking','sinking'=>'sinking','repair'=>'repair','other'=>'other_bill'] as $field=>$account)
                 finance_entry($entries,$date,$ref,$field==='other'&&$b['other_label']!==''?$b['other_label']:FIN_ACCOUNTS[$account][0],'receivable',$account,(int)$b[$field.'_minor'],$b['currency'],'billing.php?id='.$b['id'],$ref,$b['flat_label'],$b['owner_name'],$b['due_date']);
+            $tax=$output['maintenance-'.$b['id']]??null;if($tax)foreach(['cgst','sgst'] as $head)finance_entry($entries,$date,$ref,strtoupper($head).' charged','receivable','gst_'.$head,(int)$tax[$head.'_minor'],$b['currency'],'billing.php?id='.$b['id'],$ref,$b['flat_label'],$b['owner_name'],$b['due_date']);
         }
         $parks=sql($db,'SELECT * FROM chs_parking_charges WHERE society_id=? AND issued_at<?',[$sid,$cutoff])->fetchAll();
-        foreach($parks as $b){$ref='PK-'.$b['id'];finance_entry($entries,finance_date((int)$b['issued_at'],$society),$ref,'Parking charge '.$b['parking_number'],'receivable','parking',(int)$b['total_minor'],$b['currency'],'parking.php?charge='.$b['id'],$ref,$b['flat_label'],$b['assignee_name'],$b['due_date']);}
+        foreach($parks as $b){$ref='PK-'.$b['id'];$date=finance_date((int)$b['issued_at'],$society);$tax=$output['parking-'.$b['id']]??null;
+            finance_entry($entries,$date,$ref,'Parking charge '.$b['parking_number'],'receivable','parking',$tax?(int)$tax['base_minor']:(int)$b['total_minor'],$b['currency'],'parking.php?charge='.$b['id'],$ref,$b['flat_label'],$b['assignee_name'],$b['due_date']);
+            if($tax)foreach(['cgst','sgst'] as $head)finance_entry($entries,$date,$ref,strtoupper($head).' charged','receivable','gst_'.$head,(int)$tax[$head.'_minor'],$b['currency'],'parking.php?charge='.$b['id'],$ref,$b['flat_label'],$b['assignee_name'],$b['due_date']);
+        }
         foreach([['chs_bill_payments','chs_bills','bill_id','INV-','RC-M-','owner_name','billing.php?id='],['chs_parking_payments','chs_parking_charges','charge_id','PK-','RC-P-','assignee_name','parking.php?charge=']] as [$payments,$invoices,$fk,$prefix,$receipt,$person,$link]){
             $rows=sql($db,"SELECT p.*,b.currency,b.flat_label,b.$person AS member_name,b.due_date,b.issued_at AS invoice_issued_at FROM $payments p JOIN $invoices b ON b.id=p.$fk AND b.society_id=p.society_id WHERE p.society_id=? AND p.payment_date<=? AND b.issued_at<?",[$sid,$asof,$cutoff])->fetchAll();
             foreach($rows as $p){
@@ -122,11 +130,22 @@ function finance_ledger(PDO $db,array $society,string $asof):array {
                 }
             }
         }
-        $vouchers=sql($db,'SELECT * FROM chs_finance_vouchers WHERE society_id=? AND entry_date<=?',[$sid,$asof])->fetchAll();
+        $vouchers=sql($db,'SELECT v.*,t.itc_cgst_minor,t.itc_sgst_minor,t.itc_igst_minor,t.tds_minor FROM chs_finance_vouchers v LEFT JOIN chs_tax_expenses t ON t.voucher_id=v.id AND t.society_id=v.society_id WHERE v.society_id=? AND v.entry_date<=?',[$sid,$asof])->fetchAll();
         foreach($vouchers as $v){
             $ref='V-'.$v['id'];$href='finance-voucher.php?id='.$v['id'];$label=$v['description'].($v['party']!==''?' · '.$v['party']:'');
-            finance_entry($entries,$v['entry_date'],$ref,$label,$v['debit_account'],$v['credit_account'],(int)$v['amount_minor'],$v['currency'],$href);
-            if($v['reversed_at']!==null&&(int)$v['reversed_at']<$cutoff)finance_entry($entries,max($v['entry_date'],finance_date((int)$v['reversed_at'],$society)),$ref.'-R','Voucher reversal: '.$v['reversal_reason'],$v['credit_account'],$v['debit_account'],(int)$v['amount_minor'],$v['currency'],$href);
+            $itc=(int)$v['itc_cgst_minor']+(int)$v['itc_sgst_minor']+(int)$v['itc_igst_minor'];$tds=(int)$v['tds_minor'];
+            $postings=[[$v['debit_account'],$v['credit_account'],(int)$v['amount_minor']-$itc-$tds]];
+            if($tds>0)$postings[]=[$v['debit_account'],'tds_payable',$tds];
+            foreach(['cgst','sgst','igst'] as $head)if((int)$v['itc_'.$head.'_minor']>0)$postings[]=['input_'.$head,$v['credit_account'],(int)$v['itc_'.$head.'_minor']];
+            foreach($postings as [$debit,$credit,$amount]){
+                finance_entry($entries,$v['entry_date'],$ref,$label,$debit,$credit,$amount,$v['currency'],$href);
+                if($v['reversed_at']!==null&&(int)$v['reversed_at']<$cutoff)finance_entry($entries,max($v['entry_date'],finance_date((int)$v['reversed_at'],$society)),$ref.'-R','Voucher reversal: '.$v['reversal_reason'],$credit,$debit,$amount,$v['currency'],$href);
+            }
+        }
+        foreach(sql($db,'SELECT * FROM chs_tax_movements WHERE society_id=? AND entry_date<=?',[$sid,$asof])->fetchAll() as $m){
+            $head=$m['tax_head'];$debit=$head==='tds'?'tds_payable':'gst_'.$head;$credit=$m['kind']==='offset'?'input_'.$head:'bank';$ref='TAX-'.$m['id'];$label=TAX_HEADS[$head].' '.$m['kind'].' · '.$m['reference_no'];
+            finance_entry($entries,$m['entry_date'],$ref,$label,$debit,$credit,(int)$m['amount_minor'],'INR','tax.php');
+            if($m['reversed_at']!==null&&(int)$m['reversed_at']<$cutoff)finance_entry($entries,max($m['entry_date'],finance_date((int)$m['reversed_at'],$society)),$ref.'-R','Tax movement reversal: '.$m['reversal_reason'],$credit,$debit,(int)$m['amount_minor'],'INR','tax.php');
         }
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}

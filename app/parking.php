@@ -101,7 +101,8 @@ function parking_generate_locked(PDO $db,array $society,string $period,string $d
         if($a['currency']!==$society['currency'])throw new DomainException('Parking assignment currency differs from society currency.');
         if(sql($db,'SELECT id FROM chs_parking_charges WHERE assignment_id=? AND period_start=?',[$a['id'],$period])->fetchColumn())continue;
         $end=(new DateTimeImmutable($period))->modify($a['billing_cycle']==='yearly'?'+1 year -1 day':'+1 month -1 day')->format('Y-m-d');
-        sql($db,'INSERT INTO chs_parking_charges(society_id,assignment_id,owner_id,parking_number,vehicle_type,flat_label,assignee_name,billing_cycle,period_start,period_end,due_date,total_minor,currency,issued_at,issued_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$sid,$a['id'],$a['owner_id'],$a['parking_number'],$a['vehicle_type'],$a['flat_label'],$a['assignee_name'],$a['billing_cycle'],$period,$end,$due,$a['rate_minor'],$a['currency'],time(),$issuer??$a['assigned_by']]);$count++;
+        $quote=tax_quote($db,$society,'parking',['parking'=>(int)$a['rate_minor']]);
+        $issued=time();sql($db,'INSERT INTO chs_parking_charges(society_id,assignment_id,owner_id,parking_number,vehicle_type,flat_label,assignee_name,billing_cycle,period_start,period_end,due_date,total_minor,currency,issued_at,issued_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[$sid,$a['id'],$a['owner_id'],$a['parking_number'],$a['vehicle_type'],$a['flat_label'],$a['assignee_name'],$a['billing_cycle'],$period,$end,$due,(int)$a['rate_minor']+tax_total($quote),$a['currency'],$issued,$issuer??$a['assigned_by']]);tax_snapshot($db,$sid,'parking',(int)$db->lastInsertId(),$quote,$issued);$count++;
     }return $count;
 }
 function parking_charge(PDO $db,int $sid,?int $owner,int $id):?array {

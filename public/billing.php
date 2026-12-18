@@ -39,7 +39,7 @@ page_header('Maintenance Billing & Payments',application_name($db),$user,false,n
 <?php alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success d-print-none" role="status">'.esc($notice).'</div>'; ?>
 <?php if($id===null): ?>
 <?php if(!$owner): ?><nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Billing tools"><a class="btn btn-outline-primary" href="billing-settings.php">Recurring billing settings</a><a class="btn btn-outline-primary" href="billing-reports.php">Billing reports</a></nav><?php $units=sql($db,"SELECT id,wing,flat_number,floor_no FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat' ORDER BY wing,floor_no,flat_number",[$sid])->fetchAll(); ?>
-<section class="card panel p-4 mb-4"><h2 class="h4">Generate monthly bills</h2><p class="text-secondary">Select one flat or apply the same charges to all active flats. Existing bills for that month are skipped. Issue individual bills first when charges differ.</p>
+<section class="card panel p-4 mb-4"><h2 class="h4">Generate monthly bills</h2><p class="text-secondary">Select one flat or apply the same charges to all active flats. Existing bills for that month are skipped. Issue individual bills first when charges differ. Enter pre-tax amounts; GST is added only if enabled in society tax settings.</p>
 <form method="post" class="row g-3">
 <input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="issue">
 <div class="col-md-4"><label for="unit_id" class="form-label">Property</label><select id="unit_id" name="unit_id" required class="form-select"><option value="">Choose a flat or all flats</option><option value="all">All active flats</option><?php foreach($units as $u): ?><option value="<?=esc($u['id'])?>"><?=esc(unit_option_label($u))?></option><?php endforeach ?></select></div>
@@ -66,9 +66,11 @@ $payments=sql($db,'SELECT * FROM chs_bill_payments WHERE bill_id=? AND society_i
 ?>
 <section class="card panel p-4 mb-4">
 <div class="d-flex justify-content-between flex-wrap"><div><h2 class="h4">Invoice INV-<?=esc($b['id'])?></h2><p><?=esc($b['flat_label'])?> · <?=esc($b['owner_name']?:'Owner not recorded at issue')?></p></div><div><span class="badge text-bg-light border"><?=esc(bill_status($b,$today))?></span></div></div>
+<?php $tax=tax_invoice($db,$sid,'maintenance',(int)$b['id']);tax_invoice_header($tax); ?>
 <dl class="row"><dt class="col-sm-4">Billing month</dt><dd class="col-sm-8"><?=esc(substr($b['period_start'],0,7))?></dd><dt class="col-sm-4">Due date</dt><dd class="col-sm-8"><?=esc($b['due_date'])?></dd></dl>
 <table class="table"><thead><tr><th>Charge</th><th class="text-end">Amount</th></tr></thead><tbody>
 <?php foreach(BILL_CHARGES as $key=>$label): if((int)$b[$key.'_minor']===0)continue; ?><tr><td><?=esc($key==='other'?$b['other_label']:$label)?></td><td class="text-end"><?=esc(bill_money($b[$key.'_minor'],$currency))?></td></tr><?php endforeach ?>
+<?php tax_invoice_rows($tax,$currency); ?>
 <tr class="fw-bold"><td>Total</td><td class="text-end"><?=esc(bill_money($b['total_minor'],$currency))?></td></tr><tr><td>Paid</td><td class="text-end"><?=esc(bill_money($b['paid_minor'],$currency))?></td></tr><tr class="fw-bold"><td>Outstanding</td><td class="text-end"><?=esc(bill_money($balance,$currency))?></td></tr>
 </tbody></table><p class="small text-secondary d-print-none mb-0">Use your browser's Print or Save as PDF to retain a copy of this invoice and payment history.</p></section>
 <?php if(!$owner&&$balance>0): ?>
