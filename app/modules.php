@@ -30,6 +30,20 @@ function floor_label(mixed $floor): string {
 function unit_option_label(array $v): string {
     return unit_label($v).(($v['floor_no']??null)!==null?' ('.floor_label($v['floor_no']).')':'');
 }
+// Normalize common wing aliases while keeping custom building names intact.
+function property_wing_aliases(string $wing):array {
+    if(preg_match('/^(?:wing\s+)?([a-z])(?:\s+wing)?$/iD',$wing,$match)){
+        $letter=strtoupper($match[1]);return [$letter,$letter.' Wing','Wing '.$letter];
+    }
+    return [$wing];
+}
+function property_lock_society(PDO $db,int $sid):void {
+    if(!sql($db,"SELECT id FROM chs_societies WHERE id=? AND status='active' FOR UPDATE",[$sid])->fetchColumn())throw new DomainException('Society unavailable.');
+}
+function property_matching_units(PDO $db,int $sid,string $wing,string $flat,?int $exclude=null):array {
+    $aliases=property_wing_aliases($wing);
+    return sql($db,'SELECT id,society_id,wing,floor_no,flat_number,unit_type,status FROM chs_units WHERE society_id=? AND wing IN ('.implode(',',array_fill(0,count($aliases),'?')).') AND flat_number=?'.($exclude!==null?' AND id<>?':'').' ORDER BY id FOR UPDATE',[$sid,...$aliases,$flat,...($exclude!==null?[$exclude]:[])])->fetchAll();
+}
 function property_floor_field(bool $required): ?int {
     $raw=clean_field('floor_no',4,false);
     if($raw===''&&!$required)return null;
@@ -85,7 +99,8 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             $area=clean_field('area_sqft',10,false);
             if($area!==''&&(!preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$area)||(float)$area<=0||(float)$area>1000000))throw new DomainException('Enter a positive area up to 1,000,000 sq ft.');
             $type=choice_field('unit_type',['flat','shop','other']);
-            $fields=['wing'=>clean_field('wing',40,$type==='flat'),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
+            if($id===null&&$type==='flat')throw new DomainException('Register a flat through Resident Management → Flat owners, or let the owner register it.');
+            $fields=['wing'=>clean_field('wing',40,false),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
             if($id===null)$fields['created_at']=$ts;
         }else{
             $email=strtolower(clean_field('email',254,false));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email.');
@@ -93,8 +108,13 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             if($id===null)$fields['created_at']=$ts;
         }
         if($id===null){
+            if($module==='properties'){
+                $db->beginTransaction();property_lock_society($db,$sid);
+                if(property_matching_units($db,$sid,$fields['wing'],$fields['flat_number']))throw new DomainException('This unit number is already registered in this wing.');
+            }
             $fields['society_id']=$sid;
             sql($db,'INSERT INTO '.$table.'('.implode(',',array_keys($fields)).') VALUES('.implode(',',array_fill(0,count($fields),'?')).')',array_values($fields));
+            if($module==='properties')$db->commit();
         }else{
             if($module==='staff'){
                 $db->beginTransaction();
@@ -102,9 +122,13 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
                 if(!$previous)throw new DomainException('Record not found.');
                 if($previous!==$fields['staff_role'])sql($db,'UPDATE chs_staff_accounts SET generation=generation+1 WHERE staff_id=?',[$id]);
             }elseif($module==='properties'){
-                $db->beginTransaction();
-                if(!sql($db,'SELECT id FROM chs_units WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn()){$db->rollBack();status_error('Record not found.',404);}
-                if($fields['unit_type']!=='flat'&&sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' LIMIT 1 FOR UPDATE",[$sid,$id])->fetchColumn())throw new DomainException('Revoke the approved owner before changing this flat to another property type.');
+                $db->beginTransaction();property_lock_society($db,$sid);
+                $previous=sql($db,'SELECT unit_type,status,wing,flat_number FROM chs_units WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetch();
+                if(!$previous){$db->rollBack();status_error('Record not found.',404);}
+                if($previous['unit_type']!=='flat'&&$fields['unit_type']==='flat')throw new DomainException('Register new flats through Flat owners.');
+                if($fields['unit_type']!=='flat'&&($previous['status']==='pending_registration'||sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status IN ('approved','pending') LIMIT 1 FOR UPDATE",[$sid,$id])->fetchColumn()))throw new DomainException('Resolve the owner registration before changing this flat to another property type.');
+                // Existing legacy aliases can remain unchanged, but new conflicting labels cannot be saved.
+                if((strcasecmp($previous['wing'],$fields['wing'])!==0||strcasecmp($previous['flat_number'],$fields['flat_number'])!==0)&&property_matching_units($db,$sid,$fields['wing'],$fields['flat_number'],$id))throw new DomainException('This unit number is already registered in this wing.');
             }elseif(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=?',[$id,$sid])->fetchColumn())status_error('Record not found.',404);
             sql($db,'UPDATE '.$table.' SET '.implode(',',array_map(fn($x)=>$x.'=?',array_keys($fields))).' WHERE id=? AND society_id=?',[...array_values($fields),$id,$sid]);
             if(in_array($module,['staff','properties'],true))$db->commit();
@@ -112,7 +136,9 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
     }elseif($action==='status'){
         $id=id_field('id');$status=choice_field('record_status',['active','inactive']);
         $db->beginTransaction();
-        if(!sql($db,'SELECT id FROM '.$table.' WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn())throw new DomainException('Record not found.');
+        $previousStatus=sql($db,'SELECT status FROM '.$table.' WHERE id=? AND society_id=? FOR UPDATE',[$id,$sid])->fetchColumn();
+        if(!$previousStatus)throw new DomainException('Record not found.');
+        if($module==='properties'&&$previousStatus==='pending_registration')throw new DomainException('Approve the owner application before activating this property.');
         if($status==='inactive'&&$module!=='staff'){
             if($module==='properties'&&sql($db,"SELECT id FROM chs_flat_owners WHERE society_id=? AND unit_id=? AND status='approved' LIMIT 1 FOR UPDATE",[$sid,$id])->fetchColumn())throw new DomainException('Revoke the approved flat owner before deactivating this property.');
             $field=$module==='properties'?'unit_id':'resident_id';
@@ -166,7 +192,7 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
     }
     elseif($module==='properties'){
         $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
-        $filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
+        $filters['pending_registration']="t.status='pending_registration'";$filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
     }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email, (SELECT n.username FROM chs_staff_usernames n WHERE n.staff_id=t.id) AS login_username';
     elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
     $filter=is_string($_GET['status']??null)&&array_key_exists($_GET['status'],$filters)?$_GET['status']:'all';

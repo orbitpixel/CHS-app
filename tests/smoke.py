@@ -58,8 +58,11 @@ assert 'data-dashboard-metric="flats">0<' in dash
 token=csrf(dash);sid=re.search(r'<option value="(\d+)">Synthetic Society</option>',request("admin.php")).group(1)
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
-post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
-post("properties","create",409,wing="a",floor_no="2",flat_number="101",unit_type="flat")
+# Existing inventory can predate owner registration. New flat creation through
+# Property Management itself is no longer allowed.
+post("properties","create",400,wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
+subprocess.check_call(["php","tests/property-registration-fixture.php","A","1","101","800"])
+subprocess.check_call(["php","tests/property-registration-fixture.php","legacy-status"])
 props=request("properties.php?status=vacant");assert "<td>A</td><td>Floor 1</td><td>101</td>" in props
 assert 'aria-label="Society navigation"' not in props
 unit=get_id(props)
@@ -103,9 +106,9 @@ post("properties","edit",id=unit,wing="B",floor_no="1",flat_number="101",unit_ty
 post("properties","create",400,wing="A",flat_number="201",unit_type="flat")
 post("properties","create",400,wing="",floor_no="2",flat_number="201",unit_type="flat")
 post("properties","create",400,wing="A",floor_no="1.5",flat_number="201",unit_type="flat")
-post("properties","create",wing="A",floor_no="0",flat_number="G01",unit_type="flat")
+subprocess.check_call(["php","tests/property-registration-fixture.php","A","0","G01",""])
 post("properties","create",wing="A",floor_no="-1",flat_number="B01",unit_type="shop")
-post("properties","create",wing="C",floor_no="1",flat_number="101",unit_type="flat")
+post("properties","edit",400,id=unit,wing="A Wing",floor_no="0",flat_number="G01",unit_type="flat")
 assert "<td>A</td><td>Ground floor</td><td>G01</td>" in request("properties.php?wing_filter=A&floor_filter=0")
 filtered=request("properties.php?wing_filter=A&floor_filter=-1")
 assert "<td>A</td><td>Basement 1</td><td>B01</td>" in filtered and "<td>G01</td>" not in filtered
@@ -148,12 +151,12 @@ request("logout.php",dict(csrf=token),303)
 dash=login("manager@example.test","Synthetic-Manager!123")
 assert "Staff Management" in dash and "Resident Management" in dash
 assert 'aria-label="Society navigation"' not in request("staff.php")
-assert 'class="admin-shell"' in dash and 'href="properties.php"' not in dash and 'href="admin.php"' not in dash
+assert 'class="admin-shell"' in dash and 'href="properties.php"' in dash and 'href="admin.php"' not in dash
 assert 'data-dashboard-metric="flats">' in dash
 request("residents.php",expected=303,location="flat-owners.php?status=all")
 token=csrf(dash)
 request("admin.php",expected=403)
-request("properties.php",expected=403)
+request("properties.php")
 request("select-society.php",dict(csrf=token,society_id=other),404)
 post("staff","create",name="Second Security",staff_role="security",shift="Night")
 second=re.search(r'staff-credentials.php\?id=(\d+)">Create login',request("staff.php")).group(1)
@@ -228,26 +231,27 @@ assert "Sign in" in request("index.php")
 subprocess.check_call(["php","tests/owner-test-reset.php"])
 def fresh_session():
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),NoRedirect())
-def try_signup(email,wing,flat,expected=400,society_code="main-society"):
+def try_signup(email,wing,flat,expected=400,society_code="main-society",floor="1"):
     body=request("register-owner.php")
-    return request("register-owner.php",dict(csrf=csrf(body),name="Registration Check",email=email,phone="1234567890",society_code=society_code,wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),expected)
-def signup_owner(email,name,wing,flat,document=None,**extra):
+    return request("register-owner.php",dict(csrf=csrf(body),name="Registration Check",email=email,phone="1234567890",society_code=society_code,wing=wing,flat_number=flat,floor_no=floor,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),expected)
+def signup_owner(email,name,wing,flat,document=None,floor="1",**extra):
     opener_body=request("register-owner.php")
-    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",**extra),303,photo=document,photo_field="tenant_document_0")
+    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,floor_no=floor,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",**extra),303,photo=document,photo_field="tenant_document_0")
     body=request("index.php")
     request("index.php",dict(csrf=csrf(body),email=email,password="Synthetic-Owner!123"),303,location="owner.php")
     request("index.php",expected=303,location="owner.php")
     return request("owner.php")
 opener=fresh_session();owner_a=opener
-assert "No matching active flat found" in try_signup("owner-a@example.test","B","does-not-exist")
-assert "No matching active flat found" in try_signup("owner-a@example.test","B","101",society_code="other")
+assert "Enter a floor number" in try_signup("owner-a@example.test","B","NEW-FLAT",floor="")
+assert "No active society" in try_signup("owner-a@example.test","B","101",society_code="missing-society")
+assert "floor number does not match" in try_signup("owner-a@example.test","B","101",floor="2")
 assert "If you have an existing account or pending registration" in try_signup("admin@example.test","B","101")
 # Failed attempts must not create an account. A common wing alias must still
 # create a pending owner for the exact same property, not auto-approve it.
 registration_form=request("register-owner.php")
 assert all(x in registration_form for x in ['name="bike_count"','name="family_name_0"','name="tenant_document_0"','name="parking_number_0"','enctype="multipart/form-data"'])
 # A partially filled family row must roll back the owner/account and permit retry.
-request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="101",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
+request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="ROLLBACK",floor_no="1",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
 registration_pdf=b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
 pending=signup_owner("owner-a@example.test","Owner A","B Wing","101",document=registration_pdf,
     bike_count="2",car_count="1",family_name_0="Signup Family",family_relationship_0="Spouse",
@@ -262,6 +266,7 @@ request("notices.php",expected=403);request("facilities.php",expected=403);reque
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
+assert "ROLLBACK" not in request("properties.php?status=all")
 queue=request("flat-owners.php")
 assert "Owner A" in queue and "Registration identifier: main-society" in queue
 oid=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
@@ -307,13 +312,25 @@ detail=request("flat-owners.php?id="+oid)
 assert all(value in detail for value in ["Family &lt;Member&gt;",'name="bike_count" type="number" value="2"','name="car_count" type="number" value="1"',"Example Tenant","Rent agreement"])
 assert request(docurl,raw=True)==pdf
 opener=fresh_session();owner_b=opener
-pending=signup_owner("owner-b@example.test","Owner B","C","101")
+pending=signup_owner("owner-b@example.test","Owner B","C Wing","101")
+request("properties.php",expected=403)
 request(docurl,expected=403)
 opener=manager_opener
 queue=request("flat-owners.php")
 oid_b=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
+pending_detail=request("flat-owners.php?id="+oid_b)
+new_unit=re.search(r'properties.php\?edit=(\d+)',pending_detail).group(1)
+assert "Pending registration" in request("properties.php?status=pending_registration")
+assert "C / 101" not in request("visitors.php")
+request("properties.php",dict(csrf=manager_token,society_id=sid,action="status",id=new_unit,record_status="active"),400)
+# Manager can correct submitted identifiers before approval.
+request("properties.php",dict(csrf=manager_token,society_id=sid,action="edit",id=new_unit,wing="C",floor_no="1",flat_number="102",unit_type="flat"),303)
+assert "C / 102" in request("flat-owners.php?id="+oid_b)
 request("flat-owners.php?id="+oid_b,dict(csrf=manager_token,society_id=sid,id=oid_b,action="approve",verified="yes"),303)
+assert "C / 102" in request("visitors.php")
 opener=owner_b
+assert "C / 102" in request("owner.php")
+request("properties.php",expected=403)
 request(docurl,expected=404)
 btoken=csrf(request("owner.php"))
 request("owner.php?view=tenants",dict(csrf=btoken,owner_id=oid_b,action="upload_document",id=tid,document_type="rent_agreement"),400,photo=pdf,photo_field="document")
@@ -378,7 +395,7 @@ managed_doc=re.search(r'owner-document.php\?id=(\d+)',request(managed_url)).grou
 assert request("owner-document.php?id="+managed_doc,raw=True)==pdf
 # An existing record without login is linked to the verified applicant; data stays intact.
 opener=fresh_session();managed_session=opener
-assert "verification is pending" in signup_owner("managed@example.test","Managed Owner Updated","A","G01",document=registration_pdf,family_name_0="Linked Family",family_relationship_0="Child",tenant_name_0="Linked Tenant",tenant_phone_0="1234567890",tenant_start_date_0="2026-12-02",parking_type_0="car",parking_number_0="LINKED-CAR")
+assert "verification is pending" in signup_owner("managed@example.test","Managed Owner Updated","A","G01",floor="0",document=registration_pdf,family_name_0="Linked Family",family_relationship_0="Child",tenant_name_0="Linked Tenant",tenant_phone_0="1234567890",tenant_start_date_0="2026-12-02",parking_type_0="car",parking_number_0="LINKED-CAR")
 opener=manager_opener
 pending_id=re.search(r'flat-owners.php\?id=(\d+)">View / Review',request("flat-owners.php")).group(1)
 request("flat-owners.php?id="+pending_id,dict(csrf=manager_token,society_id=sid,id=pending_id,action="approve",verified="yes"),400)
@@ -463,8 +480,7 @@ print("Monthly invoices, duplicate prevention, exact partial payments, reversal,
 # Recurring schedule opt-in, CLI, idempotent runner, financial report and CSV.
 import csv, io
 assert "Recurring billing settings" in request("billing.php")
-post_data=dict(csrf=billing_admin_token,society_id=sid,action="create",wing="R",floor_no="1",flat_number="AUTO-1",unit_type="flat",area_sqft="500")
-request("properties.php",post_data,303)
+subprocess.check_call(["php","tests/property-registration-fixture.php","R","1","AUTO-1","500"])
 current_month=received[:7]
 schedule=dict(charge,csrf=billing_admin_token,enabled="0",start_month=current_month,issue_day="1",due_day="28",maintenance="765.43",parking="0",sinking="0",repair="0",other="0",other_label="")
 request("billing-settings.php",dict(schedule,due_day="0"),400)
@@ -1170,3 +1186,12 @@ opener=fresh_session()
 request(logo_url,expected=403)
 request(settings_url,expected=303,location="index.php")
 print("Society logo upload, replacement, removal, role permissions and society isolation passed.")
+
+# Management can enter a new flat when registering a verified owner on their behalf.
+opener=facility_manager
+new_managed=dict(csrf=csrf(request("flat-owners.php")),society_id=sid,action="create_owner",name="On behalf owner",phone="1234567890",email="",unit_id="",wing="D Wing",floor_no="3",flat_number="301",bike_count="0",car_count="0",password="",confirm_password="",verified="yes")
+request("flat-owners.php",dict(new_managed,verified=""),400)
+request("flat-owners.php",new_managed,303)
+assert "D / 301 (Floor 3)" in request("visitors.php")
+request("flat-owners.php",dict(new_managed,name="Duplicate",wing="D"),400)
+print("Owner-supplied property registration, manager correction and on-behalf creation passed.")

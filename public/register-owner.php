@@ -25,7 +25,7 @@ page_header('Register as a flat owner',application_name($db));
 ?>
 <div class="owner-register-wrap mx-auto"><section class="panel p-4">
 <h1 class="h3 fw-bold">Register as a flat owner</h1>
-<p class="text-secondary">Your society manager or administrator must verify your ownership before you can access the dashboard. Use your society identifier and the flat number from Property Management. Only active flats can be registered.</p>
+<p class="text-secondary">Your society manager or administrator must verify your ownership before you can access the dashboard. Enter your society identifier, wing, floor and flat number. New flats are added to Property Management only as unverified records until approval.</p>
 <?php alert_list($errors); ?>
 <form method="post" enctype="multipart/form-data">
 <?=hidden_field('csrf',csrf())?>
@@ -34,8 +34,8 @@ page_header('Register as a flat owner',application_name($db));
 <?=field('phone','Phone',post_string('phone'),32,true,'tel')?>
 <?=field('society_code','Society identifier',post_string('society_code')?:'main-society',50)?>
 <p class="form-text">Your manager can find the identifier in Resident Management → Flat owners.</p>
-<div class="row g-2"><div class="col-6"><?=field('wing','Wing',post_string('wing'),40,false)?></div><div class="col-6"><?=field('flat_number','Flat number',post_string('flat_number'),40)?></div></div>
-<p class="form-text">Enter the registered wing (for example A or A Wing). Leave it blank only if the flat has no wing.</p>
+<div class="row g-2"><div class="col-md-4"><?=field('wing','Wing',post_string('wing'),40,false)?></div><div class="col-md-4"><?=field('floor_no','Floor number',post_string('floor_no'),4,true,'number','min="-99" max="999" step="1"')?></div><div class="col-md-4"><?=field('flat_number','Flat / unit number',post_string('flat_number'),40)?></div></div>
+<p class="form-text">Enter the registered wing (for example A or A Wing). Leave the wing blank only if the flat has no wing. Floor 0 is ground floor; -1 is basement 1.</p>
 <?=registration_household_fields()?>
 <h2 class="h6 fw-bold">Login credentials</h2>
 <?=field('password','Password','',72,true,'password','minlength="12" autocomplete="new-password"')?>
