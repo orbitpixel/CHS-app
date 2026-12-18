@@ -23,8 +23,8 @@ if(($_GET['export']??null)==='csv')finance_csv($table,'chs-finance-'.$view.'-'.$
 $summary=finance_table('summary',$entries,$totals,$members,$start,$asof);
 $url=static function(string $v,array $extra=[])use($year):string{return 'finance.php?'.http_build_query(array_merge(['year'=>$year,'view'=>$v],$extra));};
 $notes=[
-    'summary'=>'Income includes invoices issued, not just payments received. Expenses are recorded when paid. Balances include earlier financial years.',
-    'income'=>'Income is recognized when maintenance and parking invoices are issued; other receipts and paid expenses are recorded via vouchers. Fund contributions are shown separately as income for this internal report.',
+    'summary'=>'Income includes invoices issued, not just payments received. Manual expenses are recorded when paid; vendor invoices are recognized when entered. Balances include earlier financial years.',
+    'income'=>'Income is recognized when maintenance and parking invoices are issued; other receipts and paid expenses are recorded via vouchers; vendor invoices accrue expenses when entered. Fund contributions are shown separately as income for this internal report.',
     'journal'=>'Each row posts equal debits and credits. Reversals are separate offsetting entries; use the reference to open the underlying record.',
     'cash'=>'Opening balance includes all earlier recorded cash postings. Cash withdrawals, payments and reversals are recorded as movements, not automatically reconciled to physical cash.',
     'bank'=>'Bank includes non-cash receipts marked recorded in billing and manual bank vouchers. Reconcile these figures with actual bank statements.',
@@ -35,7 +35,7 @@ $notes=[
 ];
 page_header('Financial Reports & Accounting',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
-<nav class="mb-3 d-print-none"><a href="index.php">&lsaquo; Dashboard</a> · <a href="billing-reports.php">Maintenance reports</a> · <a href="parking.php">Parking register</a></nav>
+<nav class="mb-3 d-print-none"><a href="index.php">&lsaquo; Dashboard</a> · <a href="billing-reports.php">Maintenance reports</a> · <a href="parking.php">Parking register</a> · <a href="vendors.php">Vendors</a></nav>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3"><div><h1 class="h2 fw-bold">Financial Reports & Accounting</h1><p class="text-secondary"><?=esc($society['name'])?> · FY <?=esc($year)?>–<?=esc($year+1)?> · Through <?=esc($asof)?></p></div><a class="btn btn-primary d-print-none" href="finance-voucher.php?kind=expense">Record expense</a></div>
 <?php if($view==='summary'): ?>
 <div class="row g-3 mb-4"><?php foreach($summary['rows'] as $r): foreach([['Billed income',1],['Maintenance collections',9],['Parking collections',10],['Total expenditure',4],['Surplus / deficit',5],['Member receivables',8]] as [$label,$i]): ?><div class="col-sm-6 col-xl-4"><section class="card panel p-3 h-100"><div class="small text-secondary"><?=esc($label)?></div><strong class="h4 mb-0"><?=esc(finance_signed((int)$r[$i],$r[0]))?></strong></section></div><?php endforeach;endforeach ?></div>

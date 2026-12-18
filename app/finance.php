@@ -5,7 +5,7 @@ require_once __DIR__.'/billing-reports.php';
 const FIN_ACCOUNTS=[
     'cash'=>['Cash','asset'],'bank'=>['Bank','asset'],'receivable'=>['Member receivables','asset'],
     'input_cgst'=>['Eligible input CGST','asset'],'input_sgst'=>['Eligible input SGST','asset'],'input_igst'=>['Eligible input IGST','asset'],
-    'gst_cgst'=>['Output CGST payable','liability'],'gst_sgst'=>['Output SGST payable','liability'],'gst_igst'=>['Output IGST payable','liability'],'tds_payable'=>['TDS payable','liability'],
+    'gst_cgst'=>['Output CGST payable','liability'],'gst_sgst'=>['Output SGST payable','liability'],'gst_igst'=>['Output IGST payable','liability'],'tds_payable'=>['TDS payable','liability'],'vendor_payable'=>['Vendor payables','liability'],
     'other_assets'=>['Other assets (opening)','asset'],'payable'=>['Other liabilities (opening)','liability'],
     'opening_equity'=>['Opening balances / accumulated funds','equity'],
     'maintenance'=>['Maintenance income','income'],'parking'=>['Parking income','income'],
@@ -142,6 +142,21 @@ function finance_ledger(PDO $db,array $society,string $asof):array {
                 if($v['reversed_at']!==null&&(int)$v['reversed_at']<$cutoff)finance_entry($entries,max($v['entry_date'],finance_date((int)$v['reversed_at'],$society)),$ref.'-R','Voucher reversal: '.$v['reversal_reason'],$credit,$debit,$amount,$v['currency'],$href);
             }
         }
+        foreach(sql($db,'SELECT * FROM chs_vendor_invoices WHERE society_id=? AND invoice_date<=?',[$sid,$asof])->fetchAll() as $v){
+            $ref='VI-'.$v['id'];$href='vendor-invoice.php?id='.$v['id'];$label=$v['vendor_name'].' · '.$v['invoice_no'].' · '.$v['description'];$itc=(int)$v['itc_cgst_minor']+(int)$v['itc_sgst_minor']+(int)$v['itc_igst_minor'];$tds=(int)$v['tds_minor'];
+            $postings=[[$v['expense_account'],'vendor_payable',(int)$v['gross_minor']-$itc-$tds]];
+            if($tds>0)$postings[]=[$v['expense_account'],'tds_payable',$tds];
+            foreach(['cgst','sgst','igst'] as $head)if((int)$v['itc_'.$head.'_minor']>0)$postings[]=['input_'.$head,'vendor_payable',(int)$v['itc_'.$head.'_minor']];
+            foreach($postings as [$debit,$credit,$amount]){
+                finance_entry($entries,$v['invoice_date'],$ref,$label,$debit,$credit,$amount,$v['currency'],$href);
+                if($v['reversed_at']!==null&&(int)$v['reversed_at']<$cutoff)finance_entry($entries,max($v['invoice_date'],finance_date((int)$v['reversed_at'],$society)),$ref.'-R','Vendor invoice reversal: '.$v['reversal_reason'],$credit,$debit,$amount,$v['currency'],$href);
+            }
+        }
+        foreach(sql($db,'SELECT p.*,i.currency,i.vendor_name,i.invoice_no FROM chs_vendor_payments p JOIN chs_vendor_invoices i ON i.id=p.invoice_id AND i.society_id=p.society_id WHERE p.society_id=? AND p.payment_date<=?',[$sid,$asof])->fetchAll() as $p){
+            $ref='VP-'.$p['id'];$href='vendor-invoice.php?id='.$p['invoice_id'];$fund=finance_bank($p['method']);
+            finance_entry($entries,$p['payment_date'],$ref,'Vendor payment · '.$p['vendor_name'].' · '.$p['invoice_no'],'vendor_payable',$fund,(int)$p['amount_minor'],$p['currency'],$href);
+            if($p['reversed_at']!==null&&(int)$p['reversed_at']<$cutoff)finance_entry($entries,max($p['payment_date'],finance_date((int)$p['reversed_at'],$society)),$ref.'-R','Vendor payment reversal: '.$p['reversal_reason'],$fund,'vendor_payable',(int)$p['amount_minor'],$p['currency'],$href);
+        }
         foreach(sql($db,'SELECT * FROM chs_tax_movements WHERE society_id=? AND entry_date<=?',[$sid,$asof])->fetchAll() as $m){
             $head=$m['tax_head'];$debit=$head==='tds'?'tds_payable':'gst_'.$head;$credit=$m['kind']==='offset'?'input_'.$head:'bank';$ref='TAX-'.$m['id'];$label=TAX_HEADS[$head].' '.$m['kind'].' · '.$m['reference_no'];
             finance_entry($entries,$m['entry_date'],$ref,$label,$debit,$credit,(int)$m['amount_minor'],'INR','tax.php');
@@ -227,13 +242,13 @@ function finance_table(string $view,array $entries,array $totals,array $members,
             $rows[]=['Equity','Cumulative surplus / (deficit)',$c,$result];$rows[]=['Total','Assets',$c,$assets];$rows[]=['Total','Liabilities & funds',$c,$liabilities+$equity+$result];$rows[]=['Difference','',$c,$assets-$liabilities-$equity-$result];
         }
     }else{
-        $columns=['Currency','Billed income','Other income','Total income','Expenditure','Surplus / (deficit)','Cash balance','Bank balance','Member receivables','Maintenance collections','Parking collections'];$money=[1=>0,2=>0,3=>0,4=>0,5=>0,6=>0,7=>0,8=>0,9=>0,10=>0];
+        $columns=['Currency','Billed income','Other income','Total income','Expenditure','Surplus / (deficit)','Cash balance','Bank balance','Member receivables','Maintenance collections','Parking collections','Vendor payables'];$money=[1=>0,2=>0,3=>0,4=>0,5=>0,6=>0,7=>0,8=>0,9=>0,10=>0,11=>0];
         foreach($totals as $c=>$t){
             $p=$t['period'];$income=-finance_group_total($p,'income');$expense=finance_group_total($p,'expense');$billed=0;
             foreach(['maintenance','parking','sinking','repair','other_bill'] as $k)$billed-=$p[$k]??0;
             $maintenanceCollected=0;$parkingCollected=0;
             foreach($members as $m){if($m['currency']!==$c)continue;if(str_starts_with($m['invoice'],'PK-'))$parkingCollected+=$m['period_paid'];else $maintenanceCollected+=$m['period_paid'];}
-            $rows[]=[$c,$billed,$income-$billed,$income,$expense,$income-$expense,$t['all']['cash']??0,$t['all']['bank']??0,$t['all']['receivable']??0,$maintenanceCollected,$parkingCollected];
+            $rows[]=[$c,$billed,$income-$billed,$income,$expense,$income-$expense,$t['all']['cash']??0,$t['all']['bank']??0,$t['all']['receivable']??0,$maintenanceCollected,$parkingCollected,-($t['all']['vendor_payable']??0)];
         }
     }
     return compact('columns','rows','links','money');

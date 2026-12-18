@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,7 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -847,7 +847,7 @@ assert any(r["Invoice"]=="PK-"+cids[ci] and r["Outstanding"]=="250.00" for r in 
 assert any(r["Account"]=="Electricity" and r["Amount"]=="125.50" for r in report("income"))
 request("finance.php?year=9999",expected=400)
 opener=facility_owner
-request("finance.php",expected=403);request("tax.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
+request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
 opener=facility_manager
 reverse=dict(csrf=csrf(request(vurl)),society_id=sid,action="reverse",reason="Correction of expense")
 request(vurl,reverse,303)
@@ -918,7 +918,7 @@ for row in report("balance"):
 request("tax.php",dict(settings,enabled="0"),303)
 assert "Disabled" in request("tax.php") and "10,620.00" in request(txurl)
 opener=facility_owner
-request("tax.php",expected=403)
+request("tax.php",expected=403);request("vendors.php",expected=403)
 assert "810.00" in request(txurl)
 opener=notice_admin
 request("select-society.php",dict(csrf=ct,society_id=other),303)
@@ -926,3 +926,85 @@ assert "Synthetic RWA" not in request("tax.php")
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
 assert "Synthetic RWA" in request("tax.php")
 print("GST opt-in, preserved invoice snapshots, parking tax, input GST/TDS, remittance, accounting and society isolation passed.")
+
+# Vendor profile, AMC, unpaid invoice, GST/TDS, partial payment and reversals.
+opener=facility_manager
+vp=request("vendors.php")
+vt=csrf(vp)
+vfields=dict(csrf=vt,society_id=sid,action="save",name="Synthetic Lift Co",category="lift",contact_name="Synthetic Contact",phone="1234567890",email="lift@example.test",address="Synthetic address",gstin="27ABCDE1234F1Z5",pan="ABCDE1234F",active="1")
+request("vendors.php",dict(vfields,pan="ZZZZZ9999Z"),400)
+request("vendors.php",vfields,303)
+request("vendors.php",vfields,400)
+vendor_list=request("vendors.php")
+vid=re.search(r'vendors.php\?id=(\d+)',vendor_list).group(1)
+vurl="vendors.php?id="+vid
+assert "Synthetic Lift Co" in request(vurl)
+assert "ABCDE1234F" in request(vurl)
+enddate=(datetime.date.fromisoformat(pday)+datetime.timedelta(days=10)).isoformat()
+contract=dict(csrf=csrf(request(vurl)),society_id=sid,action="contract",kind="amc",title="Lift AMC fixture",reference_no="AMC-TEST",starts_on=pday,ends_on=enddate,value="15000",notes="Periodic service",request_key=get_id(request(vurl),"request_key"))
+request(vurl,dict(contract,ends_on="2000-01-01"),400)
+request(vurl,contract,303,photo=pdf,photo_field="attachment")
+request(vurl,contract,303,photo=pdf,photo_field="attachment")
+page=request(vurl)
+assert "Expires soon" in page and "Lift AMC fixture" in request("vendors.php")
+assert "Expiring vendor contracts" in request("index.php")
+cid=get_id(page,"contract_id")
+doc="vendor-document.php?type=contract&id="+cid
+assert request(doc,raw=True)==pdf
+# Input credit is explicitly enabled and reviewed for the synthetic fixture only.
+request("tax.php",settings,303)
+newurl="vendor-invoice.php?vendor_id="+vid
+fp=request(newurl)
+inv=dict(csrf=csrf(fp),society_id=sid,action="create",invoice_no="LIFT-001",invoice_date=pday,due_date=enddate,expense_account="lift",description="Lift maintenance invoice",base_amount="1000",contract_id=cid,request_key=get_id(fp,"request_key"),cgst="90",sgst="90",igst="0",itc_cgst="90",itc_sgst="90",itc_igst="0",tds="100",supplier_gstin="27ABCDE1234F1Z5",tds_section="Test section",tax_confirmed="yes")
+request(newurl,dict(inv,itc_cgst="91"),400)
+request(newurl,inv,303,photo=pdf,photo_field="attachment")
+request(newurl,inv,303,photo=pdf,photo_field="attachment")
+request(newurl,dict(inv,request_key=get_id(request(newurl),"request_key")),400)
+page=request(vurl)
+ids=re.findall(r'vendor-invoice.php\?id=(\d+)',page)
+assert len(ids)==1
+iid=ids[0];iurl="vendor-invoice.php?id="+iid
+ip=request(iurl)
+assert "1,180.00" in ip and "1,080.00" in ip and "Unpaid" in ip
+idoc="vendor-document.php?type=invoice&id="+iid
+assert request(idoc,raw=True)==pdf
+journal=report("journal")
+assert any(r["Reference"]=="VI-"+iid and r["Credit account"]=="Vendor payables" for r in journal)
+assert any(r["Reference"]=="VI-"+iid and r["Debit account"]=="Eligible input CGST" for r in journal)
+assert any(r["Reference"]=="VI-"+iid and r["Credit account"]=="TDS payable" for r in journal)
+assert any(r["Account"]=="Vendor payables" and r["Credit balance"]=="1080.00" for r in report("trial"))
+taxcsv=list(csv.DictReader(io.StringIO(request("tax.php?month="+pmonth+"&export=csv"))))
+assert any(r["Reference"]=="VI-"+iid and r["TDS"]=="100.00" for r in taxcsv)
+vpmt=dict(csrf=csrf(ip),society_id=sid,action="pay",amount="500",method="bank_transfer",reference_no="TEST-BANK",payment_date=pday,request_key=get_id(ip,"request_key"))
+request(iurl,dict(vpmt,amount="1081"),400)
+request(iurl,vpmt,303);request(iurl,vpmt,303)
+assert "580.00" in request(iurl) and "Part paid" in request(iurl)
+assert any(r["Account"]=="Vendor payables" and r["Credit balance"]=="580.00" for r in report("trial"))
+request(iurl,dict(csrf=vt,society_id=sid,action="reverse_invoice",reason="Should not reverse paid invoice"),400)
+opener=facility_owner
+request("vendors.php",expected=403);request(vurl,expected=403);request(iurl,expected=403);request(doc,expected=403);request(idoc,expected=403)
+opener=facility_manager
+pp=request(iurl)
+vpid=get_id(pp,"payment_id")
+request(iurl,dict(csrf=vt,society_id=sid,action="reverse_payment",payment_id=vpid,reason="Correction"),303)
+assert "1,080.00" in request(iurl)
+assert any(r["Reference"].startswith("VP-") and r["Reference"].endswith("-R") for r in report("journal"))
+request(iurl,dict(csrf=vt,society_id=sid,action="reverse_invoice",reason="Duplicate supplier document"),303)
+assert "Reversed" in request(iurl)
+assert any(r["Reference"]=="VI-"+iid+"-R" for r in report("journal"))
+for row in report("trial"):
+    if row["Account"]=="Total": assert Decimal(row["Debit balance"])==Decimal(row["Credit balance"])
+for row in report("balance"):
+    if row["Section"]=="Difference": assert Decimal(row["Amount"])==0
+request(vurl,dict(csrf=vt,society_id=sid,action="terminate",contract_id=cid,reason="Contract replaced"),303)
+assert "Terminated" in request(vurl)
+request("tax.php",dict(settings,enabled="0"),303)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(vurl,expected=404);request(iurl,expected=404);request(doc,expected=404);request(idoc,expected=404)
+assert "Synthetic Lift Co" not in request("vendors.php")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Synthetic Lift Co" in request(vurl)
+opener=fresh_session()
+request("vendors.php",expected=303,location="index.php");request(idoc,expected=403)
+print("Vendor profile, AMC expiry, private documents, payables, payments, GST/TDS, reversals and isolation passed.")

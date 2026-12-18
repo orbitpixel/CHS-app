@@ -30,6 +30,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
     if(can_access($selected,'facilities'))admin_nav_link('facilities.php','Facility Booking','◷',$active);
     if(can_access($selected,'notices'))admin_nav_link('notices.php','Notice Board','▣',$active);
     if(can_access($selected,'complaints'))admin_nav_link('complaints.php','Complaint Management','!',$active);
+    if(can_access($selected,'finance'))admin_nav_link('vendors.php','Vendor Management','▧',$active,['vendor-invoice.php']);
     if(can_access($selected,'staff'))admin_nav_link('staff.php','Staff Management','♙',$active,['staff-credentials.php']);
     if(can_access($selected,'billing')){
         echo '<div class="admin-nav-heading">Finance</div>';
