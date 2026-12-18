@@ -3,6 +3,51 @@ declare(strict_types=1);
 function owner_form_tokens(int $owner,string $action,?int $id=null,?int $managerSociety=null):string {
     return hidden_field('csrf',csrf()).($managerSociety!==null?hidden_field('society_id',$managerSociety):'').hidden_field('owner_id',$owner).hidden_field('action',$action).($id===null?'':hidden_field('id',$id));
 }
+// Compact management profile summary. All owner values remain escaped; actions
+// keep the same server-side access checks and CSRF-protected forms.
+function owner_summary_html(array $o,int $sid):string {
+    $oid=(int)$o['id'];
+    $status=$o['status'];
+    [$label,$tone]=match($status){
+        'approved'=>['Approved','approved'],
+        'pending'=>['Pending approval','pending'],
+        'rejected'=>['Rejected','rejected'],
+        default=>['Revoked','neutral'],
+    };
+    $initials='';
+    foreach(array_slice(preg_split('/\s+/u',trim($o['name']),-1,PREG_SPLIT_NO_EMPTY)?:[],0,2) as $word){
+        if(preg_match('/^\X/u',$word,$match))$initials.=strtoupper($match[0]);
+    }
+    $initials=$initials?:'FO';
+    $email=(string)($o['email']??'');
+    $login=(string)($o['login_email']??'');
+    $phone=(string)($o['phone']??'');
+    $propertyLabel=match($o['property_status']){
+        'pending_registration'=>'Pending registration',
+        'active'=>'Active',
+        'inactive'=>'Inactive',
+        default=>ucfirst($o['property_status']),
+    };
+    $propertyTone=match($o['property_status']){'active'=>'approved','pending_registration'=>'pending',default=>'neutral'};
+    $badge=static fn(string $text,string $color):string=>'<span class="owner-summary-badge owner-summary-badge--'.$color.'">'.esc($text).'</span>';
+    $value=static fn(string $v):string=>esc($v!==''?$v:'Not provided');
+    $html='<section class="panel owner-summary mb-4" aria-labelledby="owner-summary-name">'
+        .'<div class="owner-summary-header"><div class="owner-summary-identity"><span class="owner-summary-avatar" aria-hidden="true">'.esc($initials).'</span><div class="owner-summary-identity-text"><h2 id="owner-summary-name">'.esc($o['name']).'</h2><div class="owner-summary-meta"><span>Flat owner</span>'.$badge($label,$tone).'</div></div></div>';
+    if($status==='pending')$html.='<a class="btn btn-primary owner-summary-action" href="#review-owner-application">Review application <span aria-hidden="true">↓</span></a>';
+    elseif($status==='approved')$html.='<a class="btn btn-outline-primary owner-summary-action" href="#edit-owner-details">Edit owner details</a>';
+    $html.='</div><div class="owner-summary-grid">'
+        .'<div class="owner-summary-group"><h3>Contact details</h3><dl><div><dt>Email address</dt><dd>'.$value($email).'</dd></div><div><dt>Phone number</dt><dd>'.$value($phone).'</dd></div></dl></div>'
+        .'<div class="owner-summary-group"><h3>Property details</h3><dl><div><dt>Flat / unit</dt><dd class="owner-summary-flat">'.esc(unit_option_label($o)).'</dd></div><div><dt>Property status</dt><dd>'.$badge($propertyLabel,$propertyTone).'</dd></div></dl>';
+    if($status==='pending')$html.='<a class="owner-summary-link" href="properties.php?edit='.(int)$o['unit_id'].'">Edit property details <span aria-hidden="true">→</span></a>';
+    $html.='</div><div class="owner-summary-group"><h3>Login details</h3><dl><div><dt>Login email</dt><dd>'.($login===''?'Not created':(strcasecmp($login,$email)===0?'Same as contact email':esc($login))).'</dd></div><div><dt>Account status</dt><dd>'.(match($status){
+        'pending'=>'Awaiting approval',
+        'approved'=>$login!==''?'Approved owner account':'No login created',
+        'rejected'=>'Not approved',
+        default=>'Access revoked',
+    }).'</dd></div></dl></div></div>';
+    if($status==='approved')$html.='<div class="owner-summary-footer"><a class="owner-summary-link" href="parking.php?owner_id='.$oid.'">Parking assignments and charges <span aria-hidden="true">→</span></a><form method="post" action="flat-owners.php?id='.$oid.'">'.tokens($sid,'revoke',$oid).submit_button('Revoke owner access','btn-outline-danger btn-sm').'</form></div>';
+    return $html.'</section>';
+}
 function tenant_fields(array $t=[]):string {
     $html='<div class="row g-2">'.col(field('name','Tenant name',$t['name']??'')).col(field('phone','Phone',$t['phone']??'',32,true,'tel')).col(field('email','Email (optional)',$t['email']??'',254,false,'email')).col(field('start_date','Tenancy start date',$t['start_date']??'',10,true,'date')).col(field('end_date','Tenancy end date (optional)',$t['end_date']??'',10,false,'date')).'</div>';
     if(isset($t['id']))foreach(['name','phone','email','start_date','end_date'] as $fieldName){
