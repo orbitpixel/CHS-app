@@ -282,6 +282,8 @@ assert "No owners match" in request("flat-owners.php?status=all&q=nonexistent-ow
 oid=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
 detail=request("flat-owners.php?id="+oid)
 assert "Owner A" in detail and "Test &lt;Owner&gt;" in detail
+assert all(x in detail for x in ['aria-labelledby="owner-summary-name"','owner-summary-badge--pending','Contact details','Property details','Login details','Same as contact email','Awaiting approval','href="#review-owner-application"','id="review-owner-application"'])
+assert 'href="#edit-owner-details"' not in detail
 assert all(x in detail for x in ["Signup Family","Signup Child","Signup Tenant","SIGNUP-CAR","Bikes: <strong>2</strong>","Cars: <strong>1</strong>"])
 signup_doc=re.search(r'owner-document.php\?id=(\d+)',detail).group(0)
 assert request(signup_doc,raw=True)==registration_pdf
@@ -320,6 +322,8 @@ assert request(docurl,raw=True)==pdf
 opener=manager_opener
 detail=request("flat-owners.php?id="+oid)
 assert all(value in detail for value in ["Family &lt;Member&gt;",'name="bike_count" type="number" value="2"','name="car_count" type="number" value="1"',"Example Tenant","Rent agreement"])
+assert all(x in detail for x in ['owner-summary-badge--approved','href="#edit-owner-details"','id="edit-owner-details"','Parking assignments and charges','Revoke owner access'])
+assert 'href="#review-owner-application"' not in detail
 assert request(docurl,raw=True)==pdf
 opener=fresh_session();owner_b=opener
 pending=signup_owner("owner-b@example.test","Owner B","C Wing","101")
@@ -388,6 +392,7 @@ managed_id=re.search(r'<tr><td>Managed Owner</td>.*?flat-owners.php\?id=(\d+)">V
 managed_url="flat-owners.php?id="+managed_id
 created_detail=request(managed_url)
 assert all(x in created_detail for x in ["Not created","Created Family","Created Tenant","MANAGED-BIKE"])
+assert "No login created" in created_detail
 assert request(re.search(r'owner-document.php\?id=(\d+)',created_detail).group(0),raw=True)==registration_pdf
 request("flat-owners.php?status=all",managed,400)
 def manager_owner_post(action,expected=303,**fields):
