@@ -5,6 +5,7 @@ require APP_ROOT.'/app/schema.php';
 require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/modules.php';
 require APP_ROOT.'/app/billing.php';
+require APP_ROOT.'/app/billing-reports.php';
 function check(bool $value,string $message): void { if (!$value) throw new RuntimeException($message); }
 $valid=['application_name'=>'CHS App','society_name'=>'Test','society_slug'=>'test','timezone'=>'Asia/Kolkata','currency'=>'INR','email'=>'admin@example.test','password'=>'Example!Pass12345','confirm_password'=>'Example!Pass12345'];
 check(validate_install($valid)===[], 'valid bootstrap values');
@@ -40,4 +41,7 @@ check(bill_minor('0.5')===50,'single decimal');
 check(bill_money(100025,'INR')==='INR 1,000.25','formatted money');
 foreach(['-1','1.001','1e3','10000000',''] as $invalid){try{bill_minor($invalid);throw new RuntimeException('Invalid amount accepted');}catch(DomainException $e){}}
 check(bill_status(['paid_minor'=>1,'total_minor'=>2,'due_date'=>'2026-12-10'],'2026-12-11')==='Overdue','overdue partial bill');
+check(billing_decimal(76543)==='765.43','CSV integer amount');
+check(billing_csv_safe(' =1+1')==="' =1+1",'CSV formula neutralization');
+check(billing_csv_safe('A / 101')==='A / 101','CSV flat label');
 echo "Unit checks passed.\n";

@@ -41,6 +41,13 @@ function bill_issue(PDO $db,array $society,int $uid):int {
     try{
         // Serializes issuance in this society; unique flat/month also protects resubmissions.
         sql($db,'SELECT id FROM chs_societies WHERE id=? FOR UPDATE',[$sid])->fetch();
+        $count=bill_issue_locked($db,$society,$uid,$period,$due,$unit,$amounts,$other);
+        $db->commit();return $count;
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+// The caller holds a transaction and the society row lock.
+function bill_issue_locked(PDO $db,array $society,int $uid,string $period,string $due,?int $unit,array $amounts,string $other):int {
+    $sid=(int)$society['id'];$total=array_sum($amounts);
         $units=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat'".($unit===null?'':' AND id=?').' ORDER BY id FOR UPDATE',$unit===null?[$sid]:[$sid,$unit])->fetchAll();
         if(!$units)throw new DomainException('No matching active flats.');
         $count=0;
@@ -50,8 +57,7 @@ function bill_issue(PDO $db,array $society,int $uid):int {
             sql($db,'INSERT INTO chs_bills(society_id,unit_id,owner_id,flat_label,owner_name,period_start,due_date,currency,maintenance_minor,parking_minor,sinking_minor,repair_minor,other_minor,other_label,total_minor,issued_at,issued_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',array_merge([$sid,$u['id'],$owner['id']??null,unit_label($u),$owner['name']??'',$period,$due,$society['currency']],$amounts,[$other,$total,time(),$uid]));
             $count++;
         }
-        $db->commit();return $count;
-    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+    return $count;
 }
 function bill_payment(PDO $db,array $society,int $uid,int $id,string $action):void {
     $sid=(int)$society['id'];$db->beginTransaction();
