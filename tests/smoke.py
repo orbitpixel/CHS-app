@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,7 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -792,3 +792,75 @@ assert "C-1" in request(curl)
 opener=fresh_session()
 request("parking.php",expected=303,location="index.php")
 print("Parking inventory, owner claims, tenant allocation, monthly/yearly billing, duplicate protection, payment reversal and role isolation passed.")
+
+# Financial ledger derives invoices/payments without duplication, and supports
+# documented vouchers, attachments, balanced reports, CSV and access isolation.
+import csv, io
+from decimal import Decimal
+opener=facility_manager
+finance=request("finance.php")
+assert "Financial Reports & Accounting" in finance and "Member receivables" in finance
+year=int(pday[:4])-(int(pday[5:7])<4)
+def report(view,extra=""):
+    return list(csv.DictReader(io.StringIO(request(f"finance.php?year={year}&view={view}&export=csv"+extra))))
+base_journal=report("journal")
+assert any(r["Reference"].startswith("INV-") for r in base_journal)
+assert any(r["Reference"]=="PK-"+cids[ci] for r in base_journal)
+assert any(r["Reference"].startswith("RC-P-") and r["Reference"].endswith("-R") for r in base_journal)
+def account_total(rows):
+    return sum(Decimal(r["Amount"]) for r in rows)
+def create_voucher(kind,account,fund,amount,description,party="",attachment=None,expected=303):
+    url="finance-voucher.php?kind="+kind
+    form=request(url)
+    data=dict(csrf=csrf(form),society_id=sid,action="create",kind=kind,account=account,fund=fund,amount=amount,entry_date=pday,party=party,description=description,reference_no="fixture-ref",request_key=get_id(form,"request_key"))
+    request(url,data,expected,photo=attachment,photo_field="attachment")
+    return url,data
+url,expense=create_voucher("expense","electricity","bank","125.50","Electricity fixture","=SUM(1+1)",attachment=pdf)
+request(url,expense,303,photo=pdf,photo_field="attachment")
+request(url,dict(expense,amount="-1"),400)
+request(url,dict(expense,society_id=other),409)
+create_voucher("income","facility","cash","500","Event receipt fixture","Fixture payer")
+create_voucher("transfer","","cash","200","Cash deposit fixture")
+create_voucher("opening","bank","","1000","Verified bank opening")
+create_voucher("opening","bank","","1000","Duplicate opening",expected=400)
+create_voucher("income","maintenance","cash","100","Duplicate collection","Fixture payer",expected=400)
+vouchers=report("vouchers")
+assert len(vouchers)==4
+expense_row=next(r for r in vouchers if r["Description"]=="Electricity fixture")
+assert expense_row["Party"]=="'=SUM(1+1)"
+vid=expense_row["Voucher"][2:]
+vurl="finance-voucher.php?id="+vid
+aurl="finance-attachment.php?id="+vid
+assert "Electricity fixture" in request(vurl)
+assert request(aurl,raw=True)==pdf
+journal=report("journal")
+assert len(journal)==len(base_journal)+4
+assert any(r["Debit account"]=="Electricity" and r["Credit account"]=="Bank" and r["Amount"]=="125.50" for r in journal)
+assert any(r["Debit account"]=="Bank" and r["Credit account"]=="Cash" and r["Amount"]=="200.00" for r in journal)
+for row in report("trial"):
+    if row["Account"]=="Total": assert Decimal(row["Debit balance"])==Decimal(row["Credit balance"])
+for row in report("balance"):
+    if row["Section"]=="Difference": assert Decimal(row["Amount"])==0
+assert any(r["Reference"]=="V-"+vid for r in report("bank"))
+assert any(r["Reference"].startswith("V-") and r["Received"]=="500.00" for r in report("cash"))
+assert any(r["Invoice"]=="PK-"+cids[ci] and r["Outstanding"]=="250.00" for r in report("members"))
+assert any(r["Account"]=="Electricity" and r["Amount"]=="125.50" for r in report("income"))
+request("finance.php?year=9999",expected=400)
+opener=facility_owner
+request("finance.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
+opener=facility_manager
+reverse=dict(csrf=csrf(request(vurl)),society_id=sid,action="reverse",reason="Correction of expense")
+request(vurl,reverse,303)
+request(vurl,reverse,400)
+assert "Reversed" in request(vurl)
+assert any(r["Reference"]=="V-"+vid+"-R" and r["Credit account"]=="Electricity" for r in report("journal"))
+assert any(r["Account"]=="Electricity" and r["Amount"]=="0.00" for r in report("income"))
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(vurl,expected=404);request(aurl,expected=404)
+assert "Electricity fixture" not in request("finance.php?view=vouchers")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Electricity fixture" in request(vurl)
+opener=fresh_session()
+request("finance.php",expected=303,location="index.php");request(aurl,expected=403)
+print("Financial posting, vouchers, attachments, reports, balance equations, CSV safety, reversal and role isolation passed.")

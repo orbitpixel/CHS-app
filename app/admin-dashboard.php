@@ -41,7 +41,7 @@ function render_admin_dashboard(PDO $db,array $society):void {
     ?>
     </section>
     <div class="dash-content-grid">
-        <section class="dash-panel"><div class="dash-panel-heading"><div><h2>Maintenance overview</h2><p><?=esc($day->format('F Y'))?> invoices · current balances</p></div><a href="billing-reports.php">Reports <span aria-hidden="true">↗</span></a></div>
+        <section class="dash-panel"><div class="dash-panel-heading"><div><h2>Maintenance overview</h2><p><?=esc($day->format('F Y'))?> invoices · current balances</p></div><a href="finance.php">Financial reports <span aria-hidden="true">↗</span></a></div>
         <?php if(!$m['finance']): ?><div class="dash-empty">No maintenance invoices for this month. <a href="billing.php">Generate bills</a>.</div>
         <?php else: foreach($m['finance'] as $f): $billed=(int)$f['billed'];$paid=(int)$f['paid'];$currency=$f['currency']; ?>
         <div class="dash-finance"><div class="dash-finance-total"><span>Collected</span><strong><?=esc(bill_money($paid,$currency))?></strong></div>
