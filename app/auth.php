@@ -68,12 +68,13 @@ function start_login(array $user): void {
     $_SESSION = ['user_id'=>(int)$user['id'],'login_at'=>time(),'csrf'=>bin2hex(random_bytes(32)),'staff_generation'=>$user['staff_generation']??null];
 }
 function memberships(PDO $db, int $user): array {
-    $stmt = $db->prepare("SELECT s.id,s.name,s.slug,s.timezone,s.currency,GROUP_CONCAT(r.role ORDER BY r.role SEPARATOR ',') AS roles
+    $stmt = $db->prepare("SELECT s.id,s.name,s.slug,s.timezone,s.currency,(l.society_id IS NOT NULL) AS has_logo,GROUP_CONCAT(r.role ORDER BY r.role SEPARATOR ',') AS roles
         FROM chs_memberships m JOIN chs_societies s ON s.id=m.society_id
         LEFT JOIN chs_membership_roles r ON r.membership_id=m.id
+        LEFT JOIN chs_society_logos l ON l.society_id=s.id
         LEFT JOIN chs_staff_accounts sa ON sa.user_id=m.user_id LEFT JOIN chs_staff st ON st.id=sa.staff_id
         WHERE m.user_id=? AND m.status='active' AND s.status='active' AND (sa.staff_id IS NULL OR (st.society_id=s.id AND st.status='active' AND st.staff_role='security' AND r.role='security'))
-        GROUP BY s.id,s.name,s.slug,s.timezone,s.currency ORDER BY s.name");
+        GROUP BY s.id,s.name,s.slug,s.timezone,s.currency,l.society_id ORDER BY s.name");
     $stmt->execute([$user]);
     return $stmt->fetchAll();
 }

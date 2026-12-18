@@ -5,10 +5,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 cookies=http.cookiejar.CookieJar()
 opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies),NoRedirect())
-def png_fixture():
+def png_fixture(color=b"\x40\x80\xa0"):
     def chunk(kind,data):return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
     w,h=320,240
-    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\x40\x80\xa0"*w)*h))+chunk(b"IEND",b"")
+    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+color*w)*h))+chunk(b"IEND",b"")
 def request(path,data=None,expected=200,photo=None,raw=False,photo_field="visitor_photo",location=None):
     if photo is None:
         req=urllib.request.Request(base+path,data=None if data is None else urllib.parse.urlencode(data).encode())
@@ -1059,3 +1059,54 @@ assert "Synthetic Wing A Lift" in request(aurl)
 opener=fresh_session()
 request("asset-register.php",expected=303,location="index.php")
 print("Asset register, warranty, vendor links, filters and society isolation passed.")
+
+# Society branding is private per society and only editable by its administrator.
+opener=notice_admin
+settings_url="society-settings.php"
+logo_url="society-logo.php?id="+sid
+logo_page=request(settings_url)
+assert "Society Settings" in logo_page and "Default CHS branding" in logo_page
+assert "society-brand-logo" not in request("index.php")
+request(logo_url,expected=404)
+logo_fields=dict(csrf=csrf(logo_page),society_id=sid,action="upload")
+logo=png_fixture()
+request(settings_url,dict(logo_fields,csrf="wrong"),403,photo=logo,photo_field="logo")
+request(settings_url,dict(logo_fields,society_id=other),409,photo=logo,photo_field="logo")
+request(settings_url,logo_fields,400,photo=pdf,photo_field="logo")
+request(settings_url,logo_fields,400)
+request(settings_url,logo_fields,303,photo=logo,photo_field="logo")
+assert request(logo_url,raw=True)==logo
+assert "Current logo" in request(settings_url)
+assert 'class="society-brand-logo" src="'+logo_url+'"' in request("index.php")
+replacement=png_fixture(b"\x10\x20\x30")
+request(settings_url,logo_fields,303,photo=replacement,photo_field="logo")
+assert request(logo_url,raw=True)==replacement
+opener=facility_manager
+request(settings_url,expected=403)
+request(settings_url,dict(logo_fields,csrf=csrf(request("index.php"))),403,photo=logo,photo_field="logo")
+assert request(logo_url,raw=True)==replacement
+request("society-logo.php?id="+other,expected=403)
+opener=facility_owner
+request(settings_url,expected=403)
+assert 'class="society-brand-logo" src="'+logo_url+'"' in request("owner.php")
+assert 'class="society-brand-logo" src="'+logo_url+'"' in request("billing.php")
+assert request(logo_url,raw=True)==replacement
+opener=fresh_session()
+guard=login("guard@example.test","Synthetic-Guard!789",security=True)
+assert 'class="society-brand-logo" src="'+logo_url+'"' in guard
+assert "Society Settings" not in guard
+request(settings_url,expected=403)
+assert request(logo_url,raw=True)==replacement
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+assert "Default CHS branding" in request(settings_url)
+assert 'class="society-brand-logo" src="'+logo_url+'"' not in request("index.php")
+request(settings_url,dict(logo_fields,action="remove"),409)
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+request(settings_url,dict(logo_fields,action="remove"),303)
+assert "Default CHS branding" in request(settings_url)
+request(logo_url,expected=404)
+opener=fresh_session()
+request(logo_url,expected=403)
+request(settings_url,expected=303,location="index.php")
+print("Society logo upload, replacement, removal, role permissions and society isolation passed.")

@@ -78,4 +78,10 @@ check(asset_warranty('2026-12-17','2026-12-18','2027-01-17')[0]==='Expired','exp
 check(asset_warranty('2027-01-17','2026-12-18','2027-01-17')[0]==='Expires soon','inclusive warranty date');
 check(asset_warranty('2027-01-18','2026-12-18','2027-01-17')[0]==='Covered','warranty outside window');
 
+require_once APP_ROOT.'/app/society-logo.php';
+check(can_manage_society_logo(['roles'=>'society_admin,manager']), 'society admin can edit logo');
+check(!can_manage_society_logo(['roles'=>'manager']), 'manager cannot edit logo');
+check(!can_manage_society_logo(null), 'no selected society cannot edit logo');
+check(str_contains(society_logo_mark(null),'brand-mark'), 'default branding');
+check(str_contains(society_logo_mark(['id'=>12,'has_logo'=>1]),'society-logo.php?id=12'), 'society logo branding');
 echo "Unit checks passed.\n";
