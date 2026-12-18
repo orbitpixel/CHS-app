@@ -158,7 +158,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -228,7 +228,7 @@ assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -647,3 +647,68 @@ request("visitor-alerts.php",expected=403)
 request("visitors.php",expected=303,location="index.php")
 assert "Your four-hour session has ended" in request("index.php")
 print("Fixed four-hour sessions, cookie lifetime, no sliding extension, safe expiry and role checks passed.")
+
+# Facility booking: management setup, exclusive reservation, owner isolation,
+# approval history, rejection/cancellation, and society-scoped access.
+opener=fresh_session()
+manager=login("manager@example.test","Synthetic-Manager!123")
+facility_manager=opener
+ft=csrf(request("facilities.php"))
+fields=dict(csrf=ft,society_id=sid,action="save_facility",name="Synthetic Community Hall",category="hall",description="Test hall",capacity="20",opens_at="08:00",closes_at="20:00",active="1")
+request("facilities.php",dict(fields,closes_at="07:00"),400)
+request("facilities.php",fields,303)
+fpage=request("facilities.php")
+fid=re.search(r'facilities.php\?edit=(\d+)',fpage).group(1)
+assert "Synthetic Community Hall" in fpage and "Facility booking requests" in request("index.php")
+opener=fresh_session()
+request("index.php",dict(csrf=csrf(request("index.php")),email="managed@example.test",password="Synthetic-Owner!123"),303,location="owner.php")
+facility_owner=opener
+availability="facilities.php?facility_id="+fid+"&date="+tomorrow
+fpage=request(availability)
+assert "Available" in fpage and "Request booking" in fpage and "Add facility" not in fpage
+first=dict(csrf=csrf(fpage),society_id=sid,action="request",facility_id=fid,booking_date=tomorrow,starts_at="10:00",ends_at="11:00",attendees="5",purpose="Synthetic private celebration",request_key=get_id(fpage,"request_key"))
+request(availability,dict(first,attendees="21"),400)
+request(availability,dict(first,starts_at="07:00"),400)
+request(availability,dict(first,starts_at="10:15"),400)
+request(availability,first,303)
+request(availability,first,303)
+booking_list=request("facilities.php")
+ids=re.findall(r'facilities.php\?booking=(\d+)',booking_list)
+assert len(ids)==1
+burl="facilities.php?booking="+ids[0]
+assert "Pending approval" in request(burl)
+request(burl,dict(csrf=first["csrf"],society_id=sid,action="approve",note=""),403)
+opener=owner_b
+request(burl,expected=404)
+fpage=request(availability)
+assert "Reserved" in fpage and "Synthetic private celebration" not in fpage and "Managed Owner Updated" not in fpage
+second=dict(first,csrf=csrf(fpage),request_key=get_id(fpage,"request_key"),purpose="Second owner booking",starts_at="10:30",ends_at="11:30")
+assert "overlaps" in request(availability,second,400)
+request(availability,dict(second,starts_at="11:00",ends_at="12:00"),303)
+second_id=re.search(r'facilities.php\?booking=(\d+)',request("facilities.php")).group(1)
+second_url="facilities.php?booking="+second_id
+opener=facility_manager
+assert "Managed Owner Updated" in request(burl)
+request("facilities.php?edit="+fid,dict(fields,active="0"),400)
+request(burl,dict(csrf=ft,society_id=other,action="approve",note=""),409)
+request(burl,dict(csrf=ft,society_id=sid,action="approve",note="Approved for test"),303)
+assert "Approved for test" in request(burl)
+request(second_url,dict(csrf=ft,society_id=sid,action="reject",note=""),400)
+request(second_url,dict(csrf=ft,society_id=sid,action="reject",note="Not needed"),303)
+assert "Rejected" in request(second_url)
+opener=facility_owner
+request(burl,dict(csrf=first["csrf"],society_id=sid,action="cancel",note="Plans changed"),303)
+assert "Cancelled" in request(burl)
+fpage=request(availability)
+assert "10:00 – 10:30" in fpage and "Reserved" not in fpage
+request(availability,dict(first,request_key=get_id(fpage,"request_key")),303)
+opener=notice_admin
+request("select-society.php",dict(csrf=ct,society_id=other),303)
+request(burl,expected=404)
+request(availability,expected=404)
+assert "Synthetic Community Hall" not in request("facilities.php")
+request("select-society.php",dict(csrf=ct,society_id=sid),303)
+assert "Cancelled" in request(burl)
+opener=fresh_session()
+request("facilities.php",expected=303,location="index.php")
+print("Facility configuration, booking, overlap protection, idempotency, approval, rejection, cancellation and isolation passed.")

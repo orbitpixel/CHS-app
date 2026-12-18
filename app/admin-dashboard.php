@@ -13,6 +13,7 @@ function admin_dashboard_data(PDO $db,array $society):array {
     $inside=$count('SELECT COUNT(*) FROM chs_visits WHERE society_id=? AND checked_out_at IS NULL',[$sid]);
     $complaints=$count("SELECT COUNT(*) FROM chs_complaints WHERE society_id=? AND status IN ('open','in_progress')",[$sid]);
     $notices=$count("SELECT COUNT(*) FROM chs_notices WHERE society_id=? AND status='published' AND starts_on<=? AND (expires_on IS NULL OR expires_on>=?)",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d')]);
+    $bookings=$count("SELECT COUNT(*) FROM chs_facility_bookings WHERE society_id=? AND status='pending' AND (booking_date>? OR (booking_date=? AND starts_at>?))",[$sid,$day->format('Y-m-d'),$day->format('Y-m-d'),(new DateTimeImmutable('now',$zone))->format('H:i:s')]);
     $staff=$count("SELECT COUNT(*) FROM chs_staff WHERE society_id=? AND status='active'",[$sid]);
     $recent=sql($db,'SELECT visitor_name,destination,purpose,checked_in_at,checked_out_at FROM chs_visits WHERE society_id=? AND checked_in_at>=? AND checked_in_at<? ORDER BY checked_in_at DESC,id DESC LIMIT 5',[$sid,$start,$end])->fetchAll();
     $days=[];for($i=6;$i>=0;$i--){
@@ -21,7 +22,7 @@ function admin_dashboard_data(PDO $db,array $society):array {
     }
     $period=$day->format('Y-m-01');
     $finance=sql($db,'SELECT b.currency,COUNT(*) AS invoice_count,SUM(b.total_minor) AS billed,SUM(COALESCE(p.paid,0)) AS paid,SUM(CASE WHEN b.due_date<? AND b.total_minor>COALESCE(p.paid,0) THEN 1 ELSE 0 END) AS overdue FROM chs_bills b LEFT JOIN (SELECT bill_id,SUM(amount_minor) AS paid FROM chs_bill_payments WHERE society_id=? AND reversed_at IS NULL GROUP BY bill_id) p ON p.bill_id=b.id WHERE b.society_id=? AND b.period_start=? GROUP BY b.currency ORDER BY b.currency',[$day->format('Y-m-d'),$sid,$sid,$period])->fetchAll();
-    return compact('day','zone','flats','owners','pending','visits','inside','staff','complaints','notices','recent','days','finance');
+    return compact('day','zone','flats','owners','pending','visits','inside','staff','complaints','notices','bookings','recent','days','finance');
 }
 function admin_metric(string $label,int $number,string $hint,string $href,string $theme):void {
     echo '<a class="dash-metric dash-'.$theme.'" href="'.esc($href).'"><span class="dash-metric-label">'.esc($label).'</span><strong data-dashboard-metric="'.esc($theme).'">'.esc(number_format($number)).'</strong><span class="dash-metric-hint">'.esc($hint).'<span aria-hidden="true">↗</span></span></a>';
@@ -53,6 +54,7 @@ function render_admin_dashboard(PDO $db,array $society):void {
         <a href="visitors.php?status=inside&amp;date=all"><span><strong>Open visitor entries</strong><small>Awaiting checkout</small></span><span class="dash-count"><?=esc($m['inside'])?></span></a>
         <a href="complaints.php"><span><strong>Unresolved complaints</strong><small>Open and in progress</small></span><span class="dash-count"><?=esc($m['complaints'])?></span></a>
         <a href="notices.php?status=published"><span><strong>Active announcements</strong><small>Currently visible to owners</small></span><span class="dash-count"><?=esc($m['notices'])?></span></a>
+        <a href="facilities.php?status=pending"><span><strong>Facility booking requests</strong><small>Pending approval</small></span><span class="dash-count"><?=esc($m['bookings'])?></span></a>
         <a href="staff.php"><span><strong>Active staff</strong><small>Security and maintenance</small></span><span class="dash-count"><?=esc($m['staff'])?></span></a>
         </div></section>
         <section class="dash-panel"><div class="dash-panel-heading"><div><h2>Visitor activity</h2><p>Check-ins over the last 7 days</p></div></div>
