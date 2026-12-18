@@ -65,7 +65,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $staff=$load();if(!$staff)fail_page('Staff member not found.',404);
 }
 $existing=!!$staff['user_id'];
-page_header($existing?'Manage security login':'Create security login',application_name($db),$user);
+page_header($existing?'Manage security login':'Create security login',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
 <nav class="mb-4"><?=link_button('staff.php','← Staff Management','btn-outline-secondary')?></nav>
 <div class="login-wrap mx-auto"><section class="card panel p-4 p-md-5">

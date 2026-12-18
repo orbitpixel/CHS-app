@@ -4,6 +4,7 @@ require __DIR__.'/../app/bootstrap.php';
 require APP_ROOT.'/app/schema.php';
 require APP_ROOT.'/app/auth.php';
 require APP_ROOT.'/app/layout.php';
+require APP_ROOT.'/app/admin-dashboard.php';
 [$config,$db] = boot();
 try { $brand=application_name($db); $user=current_user($db); }
 catch(Throwable $e) { fail_page('Application database unavailable. Contact your server administrator.'); }
@@ -31,7 +32,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 if($user&&has_owner_profile($db,(int)$user['id']))redirect_to('owner.php');
 $dashboardSociety=$user?selected_society($db,$user):null;
 if($user&&security_only($dashboardSociety))redirect_to('visitors.php');
-page_header($user?'Dashboard':'Sign in',$brand,$user,security_only($dashboardSociety));
+$workspace=$user?admin_workspace($db,$user):null;
+page_header($user?'Dashboard':'Sign in',$brand,$user,false,null,$workspace);
 $notice=take_flash();
 if ($notice!=='') echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if (!$user): ?>
@@ -47,7 +49,9 @@ if (!$user): ?>
     if (!$selected && count($list)===1) $selected=$list[0];
     if (!$selected) unset($_SESSION['society_id']);
 ?>
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4"><div><p class="text-secondary mb-1"><?=esc($user['email'])?></p><h1 class="h2 fw-bold">Your societies</h1></div><span class="badge text-bg-light border"><?=esc(count($list))?> active <?=count($list)===1?'membership':'memberships'?></span></div>
+<?php if($workspace&&$selected&&can_access($selected,'staff'))render_admin_dashboard($db,$selected); ?>
+<section id="society-workspaces" class="<?= $workspace?'admin-workspaces':'' ?>">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4"><div><p class="text-secondary mb-1"><?=esc($user['email'])?></p><?php if($workspace&&$selected&&can_access($selected,'staff')): ?><h2 class="h4 fw-bold">Your societies</h2><?php else: ?><h1 class="h2 fw-bold">Your societies</h1><?php endif ?></div><span class="badge text-bg-light border"><?=esc(count($list))?> active <?=count($list)===1?'membership':'memberships'?></span></div>
 <?php if (!$list): ?><div class="card panel p-4"><h2 class="h5">No active memberships</h2><p class="text-secondary mb-0">Ask your society administrator to activate your membership.</p></div><?php else: ?>
 <div class="row g-3"><?php foreach($list as $s): ?><div class="col-md-6 col-lg-4"><form method="post" action="select-society.php" class="h-100"><input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($s['id'])?>"><button class="card panel society-card text-start h-100 w-100 p-4 <?= $selected && $selected['id']===$s['id']?'active-society':'' ?>"><span class="h5 fw-bold"><?=esc($s['name'])?></span><span class="text-secondary small"><?=esc(str_replace(['_',','],[' ', ', '],$s['roles']??'Member'))?></span><span class="mt-3 text-primary fw-semibold">Open society &rsaquo;</span></button></form></div><?php endforeach ?></div>
-<?php if ($selected): ?><section class="card panel p-4 mt-4"><h2 class="h4 fw-bold"><?=esc($selected['name'])?></h2><p class="text-secondary mb-2"><?=esc($selected['timezone'])?> &middot; <?=esc($selected['currency'])?></p><div class="row g-3 mt-2"><?php foreach(['properties'=>'Property Management','residents'=>'Resident Management','visitors'=>'Visitor Management','staff'=>'Staff Management','billing'=>'Maintenance Billing & Payments'] as $route=>$label): if(can_access($selected,$route)||($route==='residents'&&can_access($selected,'flat-owners'))): ?><div class="col-sm-6"><a class="module-link panel d-block p-3 text-decoration-none fw-bold" href="<?=esc($route)?>.php"><?=esc($label)?></a></div><?php endif; endforeach ?></div></section><?php endif; endif; endif; page_footer();
+<?php if ($selected&&!($workspace&&can_access($selected,'staff'))): ?><section class="card panel p-4 mt-4"><h2 class="h4 fw-bold"><?=esc($selected['name'])?></h2><p class="text-secondary mb-2"><?=esc($selected['timezone'])?> &middot; <?=esc($selected['currency'])?></p><div class="row g-3 mt-2"><?php foreach(['properties'=>'Property Management','residents'=>'Resident Management','visitors'=>'Visitor Management','staff'=>'Staff Management','billing'=>'Maintenance Billing & Payments'] as $route=>$label): if(can_access($selected,$route)||($route==='residents'&&can_access($selected,'flat-owners'))): ?><div class="col-sm-6"><a class="module-link panel d-block p-3 text-decoration-none fw-bold" href="<?=esc($route)?>.php"><?=esc($label)?></a></div><?php endif; endforeach ?></div></section><?php endif; endif; ?></section><?php endif; page_footer();

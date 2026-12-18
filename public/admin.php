@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 }
 try { $societies=$db->query('SELECT id,name,slug,status,timezone,currency FROM chs_societies ORDER BY name')->fetchAll(); $brand=application_name($db); }
 catch (Throwable $e) { fail_page('Administration unavailable.'); }
-page_header('Administration',$brand,$user);
+page_header('Administration',$brand,$user,false,null,admin_workspace($db,$user));
 ?>
 <h1 class="h2 fw-bold mb-2">Platform administration</h1><p class="text-secondary">Create societies and explicitly grant user memberships. Platform administrator status does not grant automatic access to society workspaces.</p>
 <?php $notice=take_flash(); if($notice!==''): ?><div class="alert alert-success" role="status"><?=esc($notice)?></div><?php endif; alert_list($errors); ?>
