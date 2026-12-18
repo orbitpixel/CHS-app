@@ -47,6 +47,9 @@ function visitor_attention_html(array $society,array $items):string {
  }
  return $html.'</section>';
 }
+function occupancy_labels():array {
+    return ['unknown'=>'Not recorded','owner'=>'Owner occupied','tenant'=>'Tenant occupied','family'=>'Family occupied','other'=>'Other occupied','vacant'=>'Vacant'];
+}
 function render_module(string $module,array $labels,array $society,array $d,array $errors,array $units,array $profiles,array $assignments,int $assignPage,bool $assignMore,string $residentFilter,string $securityView='register',bool $hasSidebar=false):void{
  $path=$module.'.php';$sid=(int)$society['id'];$r=$d['edit']?:[];$editing=!!$r;$mobile=$module==='visitors'&&security_only($society);
  if($mobile){
@@ -57,9 +60,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
  foreach($labels as $route=>$label)if(can_access($society,$route)||($route==='residents'&&can_access($society,'flat-owners')))echo link_button($route.'.php',$label,$route===$module?'btn-primary':'btn-outline-primary');
  echo '</nav>';
  }
- echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p class="text-secondary mb-1">'.esc($society['name']).'</p><h1 class="h2 fw-bold">'.esc($module==='residents'?'Resident Management · Occupancy Records':$labels[$module]).'</h1></div><div class="panel px-4 py-3"><span class="text-secondary small d-block">'.($module==='visitors'?'On premises':'Active records').'</span><strong class="fs-3">'.esc($d['total']).'</strong></div></div>';
+ echo '<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><p class="text-secondary mb-1">'.esc($society['name']).'</p><h1 class="h2 fw-bold">'.esc($module==='residents'?'Property Management · Occupancy History':$labels[$module]).'</h1></div><div class="panel px-4 py-3"><span class="text-secondary small d-block">'.($module==='visitors'?'On premises':'Active records').'</span><strong class="fs-3">'.esc($d['total']).'</strong></div></div>';
  }
- if($module==='residents')echo resident_management_nav($society,'residents.php').'<p class="text-secondary small">Manual resident and occupancy records, including historical assignments. Manage verified flat owners and their tenants in the other tabs.</p>';
+ if($module==='residents')echo '<p>'.link_button('properties.php','Back to Property Management','btn-outline-secondary').'</p><p class="text-secondary small">Existing occupancy assignments and history. New occupancy confirmations are managed directly in Property Management; owners and tenants remain in Resident Management.</p>';
  alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
  $form='';$rows='';$headers=[];$cards='';
  if($module==='visitors'){
@@ -83,6 +86,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $isFlat=!$editing||($r['unit_type']??'')==='flat';
         $typeField=col(choose('unit_type','Type',(!$editing||$isFlat?['flat'=>'Flat']:[])+['shop'=>'Shop','other'=>'Others'],$r['unit_type']??'flat'));
         $fields=col(field('wing','Wing / building',$r['wing']??'',40,$isFlat,'text','list="property-wings" placeholder="A, B, C..."').$wingList).col(field('floor_no','Floor number',$r['floor_no']??'',4,$isFlat,'number','min="-99" max="999" step="1" aria-describedby="floor-help"').'<p id="floor-help" class="form-text mt-n2">0 = ground floor, -1 = basement 1. Required for flats.</p>').col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
+        $fields.=col(choose('occupancy_declaration','Occupancy confirmation',occupancy_labels(),$r['occupancy_declaration']??'unknown').'<p class="form-text mt-n2">Current tenant agreements and living assignments take priority automatically.</p>');
         $headers=['Wing','Floor','Flat / unit no.','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
     }elseif($module==='staff'){
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(choose('staff_role','Department',choices(['security','maintenance']),$r['staff_role']??'security')).col(field('shift','Shift (optional)',$r['shift']??'',80,false));
@@ -97,15 +101,15 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     foreach($d['rows'] as $x){
         $active=$x['status']==='active';$pending=$module==='properties'&&$x['status']==='pending_registration';
         $rows.='<tr>';
-        if($module==='properties')$rows.=cell($x['wing']).cell(floor_label($x['floor_no'])).cell($x['flat_number']).cell($x['unit_type']==='other'?'Others':ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.($pending?'—':badge_html($x['occupied']?'Occupied':'Vacant',(bool)$x['occupied'])).'</td>';
+        if($module==='properties')$rows.=cell($x['wing']).cell(floor_label($x['floor_no'])).cell($x['flat_number']).cell($x['unit_type']==='other'?'Others':ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.(!$active?'—':badge_html(occupancy_labels()[$x['occupancy']],in_array($x['occupancy'],['owner','tenant','family','other'],true))).'</td>';
         elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']).'<td>'.esc($x['login_email']??'Not created').(!empty($x['login_email'])?'<div class="small text-secondary">'.esc($x['login_username']??'Username not set').'</div>':'').'</td>';
         else $rows.=cell($x['name']).cell($x['phone']).cell($x['email']).cell($x['assignments']);
-        $rows.='<td>'.badge_html($pending?'Pending registration':ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').($pending?link_button('flat-owners.php?status=pending','Review applications'):'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>').($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Manage login'):'').'</div></td></tr>';
+        $rows.='<td>'.badge_html($pending?'Pending registration':ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').($pending?link_button('flat-owners.php?status=pending','Review applications'):'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>').($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='properties'&&can_access($society,'residents')?link_button('residents.php?unit='.$x['id'].'#assignments','History','btn-outline-secondary'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Manage login'):'').'</div></td></tr>';
     }
  }
- if(!$mobile||$securityView==='register')echo panel_html($form);
+ if((!$mobile||$securityView==='register')&&empty($d['unit_history']))echo panel_html($form);
  if($mobile&&$securityView==='register')return;
- $statusLabels=choices($d['filters']);if($module==='properties')$statusLabels['pending_registration']='Pending registration';if($module==='visitors'){$statusLabels['inside']='On premises';$statusLabels['departed']='Checked out';}
+ $statusLabels=choices($d['filters']);if($module==='properties'){$statusLabels['pending_registration']='Pending registration';$statusLabels['occupancy_unknown']='Occupancy not recorded';}if($module==='visitors'){$statusLabels['inside']='On premises';$statusLabels['departed']='Checked out';}
  $dateControls='';$dateQuery=[];$logTitle='Directory';
  if($module==='visitors'){
     $date=$d['date'];$dateQuery=$mobile?['view'=>'log']:['date'=>$date];
@@ -122,7 +126,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
  }
  if($module==='visitors'&&!$mobile&&$d['date']==='all')$dateField.='<input type="hidden" name="all_dates" value="1">';
  if($mobile)echo '<div id="security-visitor-log" data-date="'.esc($d['date']).'">';
- echo panel_html(($mobile?'<h1 class="h4 fw-bold">':'<h2 class="h5 fw-bold">').esc($logTitle).($mobile?'</h1>':'</h2>').$dateControls.'<form method="get" action="'.$path.'" class="row g-2 align-items-end">'.($mobile?hidden_field('view','log'):'').$dateField.'<div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.($mobile?($cards!==''?'<div class="visitor-card-list">'.$cards.'</div>':'<p class="text-secondary">No matching records.</p>'):table_html($headers,$rows)).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]+$dateQuery));
+ if(empty($d['unit_history']))echo panel_html(($mobile?'<h1 class="h4 fw-bold">':'<h2 class="h5 fw-bold">').esc($logTitle).($mobile?'</h1>':'</h2>').$dateControls.'<form method="get" action="'.$path.'" class="row g-2 align-items-end">'.($mobile?hidden_field('view','log'):'').$dateField.'<div class="col-sm-7">'.field('q','Search',$d['search'],120,false,'search').'</div><div class="col-sm-3">'.choose('status','Status',$statusLabels,$d['filter']).'</div><div class="col-sm-2 mb-3 d-grid">'.submit_button('Filter','btn-outline-primary').'</div></form>'.($mobile?($cards!==''?'<div class="visitor-card-list">'.$cards.'</div>':'<p class="text-secondary">No matching records.</p>'):table_html($headers,$rows)).pager($path,$d['page'],$d['more'],['q'=>$d['search'],'status'=>$d['filter']]+$dateQuery));
  if($mobile)echo '</div><p id="visitor-day-changed" class="alert alert-info" hidden>A new day has started. <a href="visitors.php?view=log">Refresh today’s visitor log</a>.</p>';
  if($module==='visitors')require __DIR__.'/visitor-photo-dialog.html';
  if($module==='residents'){
@@ -130,11 +134,11 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     $form='<h2 class="h5 fw-bold">Assign resident to property</h2>';
     if(!$units||!$profiles)$form.='<p class="text-secondary">Add an active resident and property first.</p>';
     else $form.='<form method="post">'.tokens($sid,'assign').'<div class="row g-2">'.col(choose('resident_id','Resident',$residentOptions)).col(property_select($units,'Select property',true)).col(choose('relationship','Relationship',choices(['owner','tenant','family','other']),'owner')).col(choose('lives_here','Lives at property?',['1'=>'Yes','0'=>'No'],'1')).'</div>'.submit_button('Assign resident').'</form>';
-    echo panel_html($form);
+    if(empty($d['unit_history']))echo panel_html($form);
     $rows='';foreach($assignments as $a){
         $current=$a['ended_at']===null;
-        $rows.='<tr>'.cell($a['name']).cell(unit_option_label($a)).cell(ucfirst($a['relationship'])).cell($a['lives_here']?'Yes':'No').cell(time_label((int)$a['started_at'],$society['timezone'],true)).cell(time_label($current?null:(int)$a['ended_at'],$society['timezone'],true)).'<td>'.badge_html($current?'Current':'Ended',$current).'</td><td>'.($current?'<form method="post">'.tokens($sid,'end_assignment',$a['id']).submit_button('End assignment','btn-outline-secondary btn-sm').'</form>':'—').'</td></tr>';
+        $rows.='<tr>'.cell($a['name']).cell(unit_option_label($a)).cell(ucfirst($a['relationship'])).cell($a['lives_here']?'Yes':'No').cell(time_label((int)$a['started_at'],$society['timezone'],true)).cell(time_label($current?null:(int)$a['ended_at'],$society['timezone'],true)).'<td>'.badge_html($current?'Current':'Ended',$current).'</td><td>'.($current?'<form method="post"'.(!empty($d['unit_history'])?' action="residents.php?unit='.(int)$d['unit_history'].'#assignments"':'').'>'.tokens($sid,'end_assignment',$a['id']).submit_button('End assignment','btn-outline-secondary btn-sm').'</form>':'—').'</td></tr>';
     }
-    echo '<section class="panel p-4 mb-4" id="assignments"><h2 class="h5 fw-bold">Ownership and occupancy history</h2>'.($residentFilter!==''?link_button($path.'#assignments','Show all'):'').table_html(['Resident','Property','Relationship','Occupies','Start','End','Status','Action'],$rows).pager($path,$assignPage,$assignMore,$residentFilter!==''?['resident'=>$residentFilter]:[],'assign_page','#assignments').'</section>';
+    echo '<section class="panel p-4 mb-4" id="assignments"><h2 class="h5 fw-bold">Ownership and occupancy history</h2>'.($residentFilter!==''?link_button($path.'#assignments','Show all'):'').table_html(['Resident','Property','Relationship','Occupies','Start','End','Status','Action'],$rows).pager($path,$assignPage,$assignMore,(!empty($d['unit_history'])?['unit'=>$d['unit_history']]:($residentFilter!==''?['resident'=>$residentFilter]:[])),'assign_page','#assignments').'</section>';
  }
 }
