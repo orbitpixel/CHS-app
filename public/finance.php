@@ -44,8 +44,12 @@ page_header('Financial Reports & Accounting',application_name($db),$user,false,n
 <form method="get" class="row g-3 align-items-end"><input type="hidden" name="view" value="<?=esc($view)?>"><div class="col-md-3"><label for="year" class="form-label">Financial year (April–March)</label><select id="year" name="year" class="form-select"><?php for($y=finance_year($society);$y>=2000;$y--): ?><option value="<?=esc($y)?>" <?=$y===$year?'selected':''?>><?=esc($y.'–'.($y+1))?></option><?php endfor ?></select></div>
 <?php if(in_array($view,['journal','members'],true)): ?><div class="col-md-3"><label for="flat" class="form-label">Flat</label><select class="form-select" id="flat" name="flat"><option value="">All flats</option><?php foreach($flats as $f): ?><option value="<?=esc($f)?>" <?=$f===$flat?'selected':''?>><?=esc($f)?></option><?php endforeach ?></select></div><?php endif ?>
 <div class="col-md-auto d-flex flex-wrap gap-2"><button class="btn btn-outline-primary">View report</button><a class="btn btn-outline-primary" href="<?=esc($url($view,['flat'=>$flat,'export'=>'csv']))?>">Download CSV</a></div></form>
-<nav aria-label="Financial reports" class="d-flex flex-wrap gap-2 mt-3"><?php foreach(FIN_REPORTS as $key=>$label): ?><a class="btn btn-sm <?=$view===$key?'btn-primary':'btn-outline-secondary'?>" href="<?=esc($url($key))?>" <?=$view===$key?'aria-current="page"':''?>><?=esc($label)?></a><?php endforeach ?></nav>
-<?php if($view==='vouchers'): ?><nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Create voucher"><?php foreach(FIN_KINDS as $k=>$label): ?><a class="btn btn-outline-primary" href="finance-voucher.php?kind=<?=esc($k)?>">New <?=esc(strtolower($label))?></a><?php endforeach ?></nav><?php endif ?></section>
+</section>
+<?php
+$reportTabs=[];foreach(FIN_REPORTS as $key=>$label)$reportTabs[$url($key)]=$label;
+echo module_navigation_tabs($reportTabs,$url($view),'Financial reports','finance-tabs');
+?>
+<?php if($view==='vouchers'): ?><nav class="d-flex flex-wrap gap-2 mb-3 d-print-none" aria-label="Create voucher"><?php foreach(FIN_KINDS as $k=>$label): ?><a class="btn btn-outline-primary" href="finance-voucher.php?kind=<?=esc($k)?>">New <?=esc(strtolower($label))?></a><?php endforeach ?></nav><?php endif ?>
 <section class="card panel p-4"><h2 class="h4"><?=esc(FIN_REPORTS[$view])?></h2><p class="text-secondary"><?=esc($notes[$view])?></p>
 <?php if($view==='members'&&$flat!==''): ?><p><a href="<?=esc($url('journal',['flat'=>$flat]))?>">View this flat’s journal entries</a></p><?php endif ?>
 <?php if(!$table['rows']): ?><p class="mb-0">No financial records for this report.</p><?php else: ?>

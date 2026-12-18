@@ -128,9 +128,12 @@ body.visitor-photo-open{overflow:hidden}
 .society-logo-preview{width:100%;max-width:180px;aspect-ratio:1;padding:12px}.society-logo-preview img{width:100%;height:100%;object-fit:contain}
 
 /* Shared, server-rendered module tabs rather than action buttons. */
-:is(.resident-tabs,.billing-tabs){--bs-nav-tabs-border-color:#dbe4e7;--bs-nav-tabs-link-active-color:#125a5b;--bs-nav-tabs-link-active-bg:#fff;--bs-nav-tabs-link-active-border-color:#dbe4e7 #dbe4e7 #fff;gap:.25rem}
-:is(.resident-tabs,.billing-tabs) .nav-link{color:#526574;font-weight:600;padding:.7rem 1rem;min-height:44px}
-:is(.resident-tabs,.billing-tabs) .nav-link:hover{color:#125a5b;background:#edf4f4}
-:is(.resident-tabs,.billing-tabs) .nav-link.active{color:#125a5b;background:#fff;border-top:2px solid #125a5b;padding-top:calc(.7rem - 1px)}
-:is(.resident-tabs,.billing-tabs) .nav-link:focus-visible{outline:2px solid #125a5b;outline-offset:-3px}
-@media(max-width:575px){:is(.resident-tabs,.billing-tabs){gap:0}:is(.resident-tabs,.billing-tabs) .nav-link{padding:.65rem .65rem;font-size:.88rem}:is(.resident-tabs,.billing-tabs) .nav-link.active{padding-top:calc(.65rem - 1px)}}
+:is(.resident-tabs,.billing-tabs,.finance-tabs){--bs-nav-tabs-border-color:#dbe4e7;--bs-nav-tabs-link-active-color:#125a5b;--bs-nav-tabs-link-active-bg:#fff;--bs-nav-tabs-link-active-border-color:#dbe4e7 #dbe4e7 #fff;gap:.25rem}
+:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link{color:#526574;font-weight:600;padding:.7rem 1rem;min-height:44px}
+:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link:hover{color:#125a5b;background:#edf4f4}
+:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link.active{color:#125a5b;background:#fff;border-top:2px solid #125a5b;padding-top:calc(.7rem - 1px)}
+:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link:focus-visible{outline:2px solid #125a5b;outline-offset:-3px}
+@media(max-width:575px){:is(.resident-tabs,.billing-tabs,.finance-tabs){gap:0}:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link{padding:.65rem .65rem;font-size:.88rem}:is(.resident-tabs,.billing-tabs,.finance-tabs) .nav-link.active{padding-top:calc(.65rem - 1px)}}
+
+/* Keep all accounting report tabs visible through responsive wrapping. */
+.finance-tabs .nav-link{white-space:nowrap}
