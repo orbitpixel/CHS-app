@@ -85,9 +85,9 @@ function render_module(string $module,array $labels,array $society,array $d,arra
         $wingList='<datalist id="property-wings">';foreach($d['wings'] as $wing)$wingList.='<option value="'.esc($wing).'"></option>';$wingList.='</datalist>';
         $isFlat=!$editing||($r['unit_type']??'')==='flat';
         $typeField=col(choose('unit_type','Type',(!$editing||$isFlat?['flat'=>'Flat']:[])+['shop'=>'Shop','other'=>'Others'],$r['unit_type']??'flat'));
-        $fields=col(field('wing','Wing / building',$r['wing']??'',40,$isFlat,'text','list="property-wings" placeholder="A, B, C..."').$wingList).col(field('floor_no','Floor number',$r['floor_no']??'',4,$isFlat,'number','min="-99" max="999" step="1" aria-describedby="floor-help"').'<p id="floor-help" class="form-text mt-n2">0 = ground floor, -1 = basement 1. Required for flats.</p>').col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
+        $fields=col(field('wing','Wing / building',$r['wing']??'',40,$isFlat,'text','list="property-wings" placeholder="A, B, C..."').$wingList).col(field('flat_number','Flat / unit number',$r['flat_number']??'',40)).col(field('area_sqft','Area (sq ft, optional)',$r['area_sqft']??'',10,false,'number','min="0.01" max="1000000" step="0.01"'));
         $fields.=col(choose('occupancy_declaration','Occupancy confirmation',occupancy_labels(),$r['occupancy_declaration']??'unknown').'<p class="form-text mt-n2">Current tenant agreements and living assignments take priority automatically.</p>');
-        $headers=['Wing','Floor','Flat / unit no.','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
+        $headers=['Wing','Flat / unit no.','Type','Area (sq ft)','Owners','Occupancy','Status','Actions'];
     }elseif($module==='staff'){
         $fields=col(field('name','Full name',$r['name']??'')).col(field('phone','Phone (optional)',$r['phone']??'',32,false,'tel')).col(choose('staff_role','Department',choices(['security','maintenance']),$r['staff_role']??'security')).col(field('shift','Shift (optional)',$r['shift']??'',80,false));
         $headers=['Name','Phone','Department','Shift','Login account','Status','Actions'];
@@ -97,11 +97,11 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     }
     if($module==='properties')$fields=$typeField.$fields;
     $form='<h2 class="h5 fw-bold">'.($editing?'Edit ':'Add ').$noun.'</h2><form method="post" action="'.$path.'">'.tokens($sid,$editing?'edit':'create',$r['id']??null).'<div class="row g-2">'.$fields.'</div>'.submit_button($editing?'Save changes':'Add '.$noun).($editing?' '.link_button($path,'Cancel','btn-outline-secondary'):'').'</form>';
-    if($module==='properties'&&!$editing)$form='<div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3"><p class="text-secondary mb-0">Add each flat with its wing, floor and flat number. Residents can select active flats from this list when registering.</p>'.link_button('property-import.php','Import CSV','btn-outline-primary').'</div>'.$form;
+    if($module==='properties'&&!$editing)$form='<div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3"><p class="text-secondary mb-0">Add each flat with its wing and flat number. Residents can select active flats from this list when registering.</p>'.link_button('property-import.php','Import CSV','btn-outline-primary').'</div>'.$form;
     foreach($d['rows'] as $x){
         $active=$x['status']==='active';$pending=$module==='properties'&&$x['status']==='pending_registration';
         $rows.='<tr>';
-        if($module==='properties')$rows.=cell($x['wing']).cell(floor_label($x['floor_no'])).cell($x['flat_number']).cell($x['unit_type']==='other'?'Others':ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.(!$active?'—':badge_html(occupancy_labels()[$x['occupancy']],in_array($x['occupancy'],['owner','tenant','family','other'],true))).'</td>';
+        if($module==='properties')$rows.=cell($x['wing']).cell($x['flat_number']).cell($x['unit_type']==='other'?'Others':ucfirst($x['unit_type'])).cell($x['area_sqft']).cell($x['owners']).'<td>'.(!$active?'—':badge_html(occupancy_labels()[$x['occupancy']],in_array($x['occupancy'],['owner','tenant','family','other'],true))).'</td>';
         elseif($module==='staff')$rows.=cell($x['name']).cell($x['phone']).cell(ucfirst($x['staff_role'])).cell($x['shift']).'<td>'.esc($x['login_email']??'Not created').(!empty($x['login_email'])?'<div class="small text-secondary">'.esc($x['login_username']??'Username not set').'</div>':'').'</td>';
         else $rows.=cell($x['name']).cell($x['phone']).cell($x['email']).cell($x['assignments']);
         $rows.='<td>'.badge_html($pending?'Pending registration':ucfirst($x['status']),$active).'</td><td><div class="d-flex gap-2 flex-wrap">'.link_button($path.'?edit='.$x['id'],'Edit').($pending?link_button('flat-owners.php?status=pending','Review applications'):'<form method="post" action="'.$path.'">'.tokens($sid,'status',$x['id']).hidden_field('record_status',$active?'inactive':'active').submit_button($active?'Deactivate':'Reactivate','btn-outline-secondary btn-sm').'</form>').($module==='residents'?link_button($path.'?resident='.$x['id'].'#assignments','Assignments'):'').($module==='properties'&&can_access($society,'residents')?link_button('residents.php?unit='.$x['id'].'#assignments','History','btn-outline-secondary'):'').($module==='staff'&&$active&&$x['staff_role']==='security'?link_button('staff-credentials.php?id='.$x['id'],empty($x['login_email'])?'Create login':'Manage login'):'').'</div></td></tr>';
@@ -120,9 +120,8 @@ function render_module(string $module,array $labels,array $society,array $d,arra
  $dateField=$module==='visitors'&&!$mobile?'<div class="col-sm-4">'.field('date','Visit date',$d['date']==='all'?'':$d['date'],10,false,'date').'</div>':'';
  if($module==='properties'){
     $wingChoices=[''=>'All wings'];foreach($d['wings'] as $wing)$wingChoices[$wing]=$wing;
-    $floorChoices=[''=>'All floors','unset'=>'Not set'];foreach($d['floors'] as $floor)$floorChoices[(string)$floor]=floor_label($floor);
-    $dateField='<div class="col-sm-4">'.choose('wing_filter','Wing',$wingChoices,$d['wing_filter'],false).'</div><div class="col-sm-4">'.choose('floor_filter','Floor',$floorChoices,$d['floor_filter'],false).'</div>';
-    $dateQuery=['wing_filter'=>$d['wing_filter'],'floor_filter'=>$d['floor_filter']];
+    $dateField='<div class="col-sm-4">'.choose('wing_filter','Wing',$wingChoices,$d['wing_filter'],false).'</div>';
+    $dateQuery=['wing_filter'=>$d['wing_filter']];
  }
  if($module==='visitors'&&!$mobile&&$d['date']==='all')$dateField.='<input type="hidden" name="all_dates" value="1">';
  if($mobile)echo '<div id="security-visitor-log" data-date="'.esc($d['date']).'">';

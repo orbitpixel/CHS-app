@@ -50,7 +50,7 @@ page_header($title,application_name($db),$user,false,null,admin_workspace($db,$u
     <section class="card panel p-3 p-md-4 mb-3">
         <h2 class="h5 fw-bold mb-3">Asset details</h2>
         <div class="row g-3">
-            <?php foreach(['asset_code'=>['Asset number',40,'e.g. LIFT-A-01'],'name'=>['Asset name',150,'e.g. Wing A lift'],'location'=>['Location',150,'e.g. Wing A, ground floor']] as $field=>$f): ?>
+            <?php foreach(['asset_code'=>['Asset number',40,'e.g. LIFT-A-01'],'name'=>['Asset name',150,'e.g. Wing A lift'],'location'=>['Location',150,'e.g. Wing A, entrance']] as $field=>$f): ?>
             <div class="col-md-6"><label class="form-label" for="<?=esc($field)?>"><?=esc($f[0])?> <span class="text-danger">*</span></label><input class="form-control" id="<?=esc($field)?>" name="<?=esc($field)?>" value="<?=esc($value($field))?>" maxlength="<?=esc($f[1])?>" placeholder="<?=esc($f[2])?>" required></div>
             <?php endforeach ?>
             <div class="col-md-6"><label class="form-label" for="category">Category</label><select class="form-select" id="category" name="category"><?php foreach(ASSET_CATEGORIES as $k=>$label): ?><option value="<?=esc($k)?>" <?=$value('category','other')===$k?'selected':''?>><?=esc($label)?></option><?php endforeach ?></select></div>

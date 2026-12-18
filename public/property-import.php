@@ -51,13 +51,13 @@ page_header('Import Properties',application_name($db),$user,false,null,admin_wor
 <section class="panel p-4 mb-4"><h2 class="h5 fw-bold">Upload CSV</h2>
 <p class="text-secondary">Download the template, fill in the property details in Excel or a spreadsheet, then save as CSV (UTF-8).</p>
 <a href="property-import.php?template=1" class="btn btn-outline-primary mb-3">Download CSV template</a>
-<?=table_html(['wing','floor_no','flat_number','unit_type','area_sqft','occupancy_declaration'], '<tr><td>A</td><td>1</td><td>101</td><td>flat</td><td>800</td><td>unknown</td></tr><tr><td>B</td><td>0</td><td>G01</td><td>flat</td><td></td><td>vacant</td></tr>')?>
-<p class="form-text mt-2">Example only. Type: flat, shop or other. Floor 0 = ground; -1 = basement. Area and occupancy are optional; occupancy defaults to unknown. Maximum 1,000 rows or 1 MB. Existing properties are never overwritten.</p>
+<?=table_html(['wing','flat_number','unit_type','area_sqft','occupancy_declaration'], '<tr><td>A</td><td>101</td><td>flat</td><td>800</td><td>unknown</td></tr><tr><td>B</td><td>G01</td><td>flat</td><td></td><td>vacant</td></tr>')?>
+<p class="form-text mt-2">Example only. Type: flat, shop or other. Area and occupancy are optional; occupancy defaults to unknown. Maximum 1,000 rows or 1 MB. Existing properties are never overwritten.</p>
 <form method="post" enctype="multipart/form-data"><?=tokens($sid,'preview')?><div class="mb-3"><label for="csv-file" class="form-label">CSV file</label><input id="csv-file" name="csv_file" type="file" accept=".csv,text/csv" required class="form-control"></div><?=submit_button('Validate & preview')?></form>
 </section>
 <?php if($preview): ?>
 <section class="panel p-4 mb-4"><h2 class="h5 fw-bold">Review <?=count($preview['rows'])?> properties</h2><p class="text-success" role="status">Validation passed. No properties have been saved yet.</p>
-<?php $rows='';foreach(array_slice($preview['rows'],0,50) as $entry){$r=$entry['fields'];$rows.='<tr>'.cell($entry['row']).cell($r['wing']).cell(floor_label($r['floor_no'])).cell($r['flat_number']).cell(ucfirst($r['unit_type'])).cell($r['area_sqft']).cell(occupancy_labels()[$r['occupancy_declaration']]).'</tr>';}echo table_html(['CSV row','Wing','Floor','Flat / unit number','Type','Area (sq ft)','Occupancy'],$rows); ?>
+<?php $rows='';foreach(array_slice($preview['rows'],0,50) as $entry){$r=$entry['fields'];$rows.='<tr>'.cell($entry['row']).cell($r['wing']).cell($r['flat_number']).cell(ucfirst($r['unit_type'])).cell($r['area_sqft']).cell(occupancy_labels()[$r['occupancy_declaration']]).'</tr>';}echo table_html(['CSV row','Wing','Flat / unit number','Type','Area (sq ft)','Occupancy'],$rows); ?>
 <?php if(count($preview['rows'])>50): ?><p class="form-text">Showing the first 50 validated rows. All <?=count($preview['rows'])?> rows will be imported.</p><?php endif ?>
 <form method="post" class="mt-3"><?=tokens($sid,'import')?><?=hidden_field('import_token',$preview['token'])?><?=submit_button('Import '.count($preview['rows']).' properties')?> <a class="btn btn-outline-secondary" href="properties.php">Cancel</a></form>
 </section>

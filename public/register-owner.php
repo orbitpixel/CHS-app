@@ -23,17 +23,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         http_response_code(503);$errors[]='Registration is temporarily unavailable due to a database problem. Please retry later or contact the society manager.';
     }
 }
-$flats=sql($db,"SELECT wing,floor_no,flat_number FROM chs_units WHERE society_id=? AND unit_type='flat' AND status='active' AND floor_no IS NOT NULL AND wing<>'' ORDER BY wing,floor_no,flat_number",[(int)$primary['id']])->fetchAll();
-$wings=$floors=$numbers=[];
+$flats=sql($db,"SELECT wing,flat_number FROM chs_units WHERE society_id=? AND unit_type='flat' AND status='active' AND wing<>'' ORDER BY wing,flat_number",[(int)$primary['id']])->fetchAll();
+$wings=$numbers=[];
 foreach($flats as $flat){
-    $wings[$flat['wing']]=$flat['wing'];$floors[(int)$flat['floor_no']]=floor_label($flat['floor_no']);$numbers[$flat['flat_number']]=$flat['flat_number'];
+    $wings[$flat['wing']]=$flat['wing'];$numbers[$flat['flat_number']]=$flat['flat_number'];
 }
-ksort($floors,SORT_NUMERIC);
 page_header('Register as a flat owner',application_name($db));
 ?>
 <div class="owner-register-wrap mx-auto"><section class="panel p-4">
 <h1 class="h3 fw-bold">Register as a flat owner</h1>
-<p class="text-secondary">Register with <strong><?=esc($primary['name'])?></strong>. Your manager or administrator must verify your ownership before you can access the dashboard. Enter your wing, floor and flat number.</p>
+<p class="text-secondary">Register with <strong><?=esc($primary['name'])?></strong>. Your manager or administrator must verify your ownership before you can access the dashboard. Enter your wing and flat number.</p>
 <div class="alert alert-info">Already registered, including pending applications? <a class="alert-link" href="index.php">Sign in to check your status</a>. Submit this form only for a new owner account.</div>
 <?php alert_list($errors); ?>
 <form method="post" enctype="multipart/form-data">
@@ -44,11 +43,10 @@ page_header('Register as a flat owner',application_name($db));
 <fieldset class="mb-3" id="owner-flat-picker" data-flats="<?=esc(json_encode($flats,JSON_THROW_ON_ERROR))?>">
 <legend class="h6 fw-bold">Property details</legend>
 <div class="row g-2">
-    <div class="col-md-4"><?=choose('wing','Wing',[''=>'Select wing']+$wings,post_string('wing'))?></div>
-    <div class="col-md-4"><?=choose('floor_no','Floor',[''=>'Select floor']+$floors,post_string('floor_no'))?></div>
-    <div class="col-md-4"><?=choose('flat_number','Flat number',[''=>'Select flat']+$numbers,post_string('flat_number'))?></div>
+    <div class="col-md-6"><?=choose('wing','Wing',[''=>'Select wing']+$wings,post_string('wing'))?></div>
+    <div class="col-md-6"><?=choose('flat_number','Flat number',[''=>'Select flat']+$numbers,post_string('flat_number'))?></div>
 </div>
-<p class="form-text mb-0">Select your wing, then floor, then flat number. If your flat is missing, contact the society manager to add it.</p>
+<p class="form-text mb-0">Select your wing, then flat number. If your flat is missing, contact the society manager to add it.</p>
 <?php if(!$flats): ?><p class="alert alert-warning mt-2 mb-0">No flats are available yet. Ask the administrator or manager to configure Property Management before registering.</p><?php endif ?>
 </fieldset>
 <?=registration_household_fields()?>

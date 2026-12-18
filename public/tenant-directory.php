@@ -23,7 +23,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }catch(DomainException $e){http_response_code(400);$errors[]=$e->getMessage();}
     catch(PDOException $e){http_response_code(400);$errors[]='Unable to save tenant. Check the details or document size.';}
 }
-$owners=sql($db,"SELECT o.id,o.name,u.wing,u.floor_no,u.flat_number FROM chs_flat_owners o JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id WHERE o.society_id=? AND o.status='approved' AND u.status='active' AND u.unit_type='flat' ORDER BY u.wing,u.floor_no,u.flat_number",[$sid])->fetchAll();
+$owners=sql($db,"SELECT o.id,o.name,u.wing,u.flat_number FROM chs_flat_owners o JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id WHERE o.society_id=? AND o.status='approved' AND u.status='active' AND u.unit_type='flat' ORDER BY u.wing,u.flat_number",[$sid])->fetchAll();
 $options=[''=>'Select owner and flat'];foreach($owners as $o)$options[$o['id']]=unit_option_label($o).' · '.$o['name'];
 $selectedOwner=$_SERVER['REQUEST_METHOD']==='POST'?post_string('owner_id'):(is_string($_GET['owner_id']??null)?$_GET['owner_id']:'');
 if(!isset($options[$selectedOwner]))$selectedOwner='';
@@ -31,7 +31,7 @@ $page=max(1,min(100000,(int)($_GET['page']??1)));
 $search=is_string($_GET['q']??null)?substr(trim($_GET['q']),0,120):'';
 $params=[$sid];$where='o.society_id=?';
 if($search!==''){$where.=' AND (LOCATE(LOWER(?),LOWER(t.name))>0 OR LOCATE(LOWER(?),LOWER(o.name))>0 OR LOCATE(LOWER(?),LOWER(u.flat_number))>0)';array_push($params,$search,$search,$search);}
-$records=sql($db,'SELECT t.name,t.phone,t.email,t.start_date,t.end_date,o.id AS owner_id,o.name AS owner_name,u.wing,u.floor_no,u.flat_number FROM chs_owner_tenants t JOIN chs_flat_owners o ON o.id=t.owner_id JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id WHERE '.$where.' ORDER BY t.id DESC LIMIT 26 OFFSET '.(($page-1)*25),$params)->fetchAll();
+$records=sql($db,'SELECT t.name,t.phone,t.email,t.start_date,t.end_date,o.id AS owner_id,o.name AS owner_name,u.wing,u.flat_number FROM chs_owner_tenants t JOIN chs_flat_owners o ON o.id=t.owner_id JOIN chs_units u ON u.id=o.unit_id AND u.society_id=o.society_id WHERE '.$where.' ORDER BY t.id DESC LIMIT 26 OFFSET '.(($page-1)*25),$params)->fetchAll();
 page_header('Resident Management · Tenants',application_name($db),$user,false,null,admin_workspace($db,$user));
 echo '<h1 class="h2 fw-bold">Resident Management · Tenants</h1><p class="text-secondary">'.esc($society['name']).'</p>'.resident_management_nav($society,'tenant-directory.php');
 alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';

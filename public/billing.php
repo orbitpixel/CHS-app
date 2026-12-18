@@ -39,7 +39,7 @@ page_header('Maintenance Billing & Payments',application_name($db),$user,false,n
 <?php if(!$owner)echo billing_navigation('billing.php'); ?>
 <?php alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success d-print-none" role="status">'.esc($notice).'</div>'; ?>
 <?php if($id===null): ?>
-<?php if(!$owner): $units=sql($db,"SELECT id,wing,flat_number,floor_no FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat' ORDER BY wing,floor_no,flat_number",[$sid])->fetchAll(); ?>
+<?php if(!$owner): $units=sql($db,"SELECT id,wing,flat_number FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat' ORDER BY wing,flat_number",[$sid])->fetchAll(); ?>
 <section class="card panel p-4 mb-4"><h2 class="h4">Generate monthly bills</h2><p class="text-secondary">Select one flat or apply the same charges to all active flats. Existing bills for that month are skipped. Issue individual bills first when charges differ. Enter pre-tax amounts; GST is added only if enabled in society tax settings.</p>
 <form method="post" class="row g-3">
 <input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="issue">
