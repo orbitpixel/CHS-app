@@ -100,6 +100,7 @@ function mutation(PDO $db,string $module,int $sid,int $uid): void {
             if($area!==''&&(!preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$area)||(float)$area<=0||(float)$area>1000000))throw new DomainException('Enter a positive area up to 1,000,000 sq ft.');
             $type=choice_field('unit_type',['flat','shop','other']);
             $fields=['wing'=>clean_field('wing',40,$type==='flat'),'floor_no'=>property_floor_field($type==='flat'),'flat_number'=>clean_field('flat_number',40),'unit_type'=>$type,'area_sqft'=>$area===''?null:$area,'updated_at'=>$ts];
+            if(isset($_POST['occupancy_declaration']))$fields['occupancy_declaration']=choice_field('occupancy_declaration',['unknown','owner','tenant','family','other','vacant']);
             if($id===null)$fields['created_at']=$ts;
         }else{
             $email=strtolower(clean_field('email',254,false));if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Enter a valid email.');
@@ -182,7 +183,6 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
         'residents'=>['chs_residents',['name','phone','email'],'name,id',['all'=>'1=1','active'=>"status='active'",'inactive'=>"status='inactive'"]]
     ];
     [$table,$fields,$order,$filters]=$config[$module];
-    $occupied="EXISTS(SELECT 1 FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.lives_here=1)";
     $columns='t.*';
     if($module==='visitors'){
         $columns.=', EXISTS(SELECT 1 FROM chs_visit_photos p WHERE p.visit_id=t.id AND p.society_id=t.society_id) AS has_photo';
@@ -190,8 +190,18 @@ function listing(PDO $db,string $module,int $sid,?array $society=null): array {
         $columns.=", COALESCE((SELECT CONCAT(s.name,IF(n.username IS NULL,'',CONCAT(' (',n.username,')'))) FROM chs_staff_accounts a JOIN chs_staff s ON s.id=a.staff_id AND s.society_id=t.society_id LEFT JOIN chs_staff_usernames n ON n.staff_id=a.staff_id WHERE a.user_id=t.checked_in_by),(SELECT u.email FROM chs_users u WHERE u.id=t.checked_in_by)) AS checked_in_by_label";
     }
     elseif($module==='properties'){
-        $columns.=', '.$occupied.' AS occupied, (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship=\'owner\') AS owners';
-        $filters['pending_registration']="t.status='pending_registration'";$filters['occupied']="t.status='active' AND ".$occupied;$filters['vacant']="t.status='active' AND NOT ".$occupied;
+        // A current agreement belongs to an approved owner in the same society;
+        // future/ended agreements and pending/revoked owners do not count.
+        $today=$db->quote((new DateTimeImmutable('today',new DateTimeZone($society['timezone'])))->format('Y-m-d'));
+        $lease="EXISTS(SELECT 1 FROM chs_flat_owners o JOIN chs_owner_tenants te ON te.owner_id=o.id WHERE o.society_id=t.society_id AND o.unit_id=t.id AND o.status='approved' AND te.start_date<=$today AND (te.end_date IS NULL OR te.end_date>=$today))";
+        $living=static fn(string $role)=>"EXISTS(SELECT 1 FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.lives_here=1 AND a.relationship='".$role."')";
+        $occupancy="(CASE WHEN ".$lease." OR ".$living('tenant')." THEN 'tenant' WHEN ".$living('owner')." THEN 'owner' WHEN ".$living('family')." THEN 'family' WHEN ".$living('other')." THEN 'other' ELSE t.occupancy_declaration END)";
+        $approvedOwners="(SELECT COUNT(*) FROM chs_flat_owners o WHERE o.society_id=t.society_id AND o.unit_id=t.id AND o.status='approved')";
+        $legacyOwners="(SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.unit_id=t.id AND a.ended_at IS NULL AND a.relationship='owner')";
+        $columns.=", ".$occupancy." AS occupancy, COALESCE(NULLIF(".$approvedOwners.",0),".$legacyOwners.") AS owners";
+        $filters['pending_registration']="t.status='pending_registration'";
+        $filters['occupied']="t.status='active' AND ".$occupancy." IN ('owner','tenant','family','other')";
+        foreach(['owner_occupied'=>'owner','tenant_occupied'=>'tenant','family_occupied'=>'family','other_occupied'=>'other','vacant'=>'vacant','occupancy_unknown'=>'unknown'] as $key=>$state)$filters[$key]="t.status='active' AND ".$occupancy."='".$state."'";
     }elseif($module==='staff')$columns.=', (SELECT u.email FROM chs_staff_accounts a JOIN chs_users u ON u.id=a.user_id WHERE a.staff_id=t.id) AS login_email, (SELECT n.username FROM chs_staff_usernames n WHERE n.staff_id=t.id) AS login_username';
     elseif($module==='residents')$columns.=', (SELECT COUNT(*) FROM chs_unit_residents a WHERE a.society_id=t.society_id AND a.resident_id=t.id AND a.ended_at IS NULL) AS assignments';
     $filter=is_string($_GET['status']??null)&&array_key_exists($_GET['status'],$filters)?$_GET['status']:'all';

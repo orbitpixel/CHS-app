@@ -68,7 +68,7 @@ assert '<option value="shop">Shop</option>' in property_form
 assert '<option value="other">Others</option>' in property_form
 assert 'Residents can select active flats' in property_form
 assert '<details id="add-flat-owner" open>' in request("flat-owners.php?status=all&new=1")
-post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
+post("properties","create",wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800",occupancy_declaration="vacant")
 post("properties","create",400,wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
 subprocess.check_call(["php","tests/property-registration-fixture.php","legacy-status"])
 props=request("properties.php?status=vacant");assert "<td>A</td><td>Floor 1</td><td>101</td>" in props
@@ -76,10 +76,9 @@ assert 'aria-label="Society navigation"' not in props
 unit=get_id(props)
 post("residents","create",name="Test <Owner>",email="owner@example.test",phone="1234567890")
 res=request("residents.php");assert "Test &lt;Owner&gt;" in res
-assert "Occupancy records" in res and 'aria-label="Society navigation"' not in res
-assert '<ul class="nav nav-tabs resident-tabs">' in res
-assert '<a class="nav-link active" href="residents.php" aria-current="page">Occupancy records</a>' in res
-assert '<a class="nav-link" href="flat-owners.php?status=all">Flat owners</a>' in res
+assert "Property Management · Occupancy History" in res and 'aria-label="Society navigation"' not in res
+assert "Back to Property Management" in res
+assert "Occupancy records" not in request("flat-owners.php?status=all")
 assert '<a class="nav-link active" href="flat-owners.php?status=all" aria-current="page">Flat owners</a>' in request("flat-owners.php?status=all")
 assert '<a class="nav-link active" href="tenant-directory.php" aria-current="page">Tenants</a>' in request("tenant-directory.php")
 resident=get_id(res)
@@ -92,6 +91,10 @@ aid=re.search(r'name="action" value="end_assignment"><input type="hidden" name="
 post("residents","end_assignment",id=aid)
 post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="1")
 assert "<td>A</td><td>Floor 1</td><td>101</td>" in request("properties.php?status=occupied")
+assert "Owner occupied" in request("properties.php?status=owner_occupied")
+history=request("residents.php?unit="+unit+"#assignments")
+assert "Test &lt;Owner&gt;" in history and "Ownership and occupancy history" in history
+assert "Assign resident to property" not in history and "Add resident" not in history
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="No Photo",phone="1234567890",unit_id=unit,purpose="guest"),400)
 request("visitors.php",dict(csrf=token,society_id=sid,action="check_in",name="Invalid Photo",phone="1234567890",unit_id=unit,purpose="guest"),400,photo=b"not an image")
 post("visitors","check_in",name="Linked Visitor",phone="1234567890",unit_id=unit,purpose="guest")
@@ -277,7 +280,7 @@ registration_pdf=b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
 pending=signup_owner("owner-a@example.test","Owner A","B Wing","101",document=registration_pdf,
     bike_count="2",car_count="1",family_name_0="Signup Family",family_relationship_0="Spouse",
     family_name_1="Signup Child",family_relationship_1="Child",tenant_name_0="Signup Tenant",
-    tenant_phone_0="1234567890",tenant_email_0="signup-tenant@example.test",tenant_start_date_0="2026-12-01",
+    tenant_phone_0="1234567890",tenant_email_0="signup-tenant@example.test",tenant_start_date_0="2020-01-01",
     parking_type_0="car",parking_number_0="SIGNUP-CAR",parking_registration_0="MH12TEST")
 assert "verification is pending" in pending
 assert 'id="owner-header-nav"' not in pending and 'id="owner-notifications"' not in pending
@@ -319,6 +322,7 @@ opener=manager_opener
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve"),400)
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve",verified="yes"),303)
 assert json.loads(request("owner-approval-alerts.php"))["count"]==0
+assert "<td>B</td><td>Floor 1</td><td>101</td>" in request("properties.php?status=tenant_occupied")
 opener=owner_a
 dashboard=request("owner.php")
 assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
@@ -375,7 +379,8 @@ new_unit=re.search(r'properties.php\?edit=(\d+)',pending_detail).group(1)
 assert "C / 101" in request("visitors.php")
 assert json.loads(request("owner-approval-alerts.php"))["count"]==1
 # Manager can correct submitted identifiers before approval.
-request("properties.php",dict(csrf=manager_token,society_id=sid,action="edit",id=new_unit,wing="C",floor_no="1",flat_number="102",unit_type="flat"),303)
+request("properties.php",dict(csrf=manager_token,society_id=sid,action="edit",id=new_unit,wing="C",floor_no="1",flat_number="102",unit_type="flat",occupancy_declaration="family"),303)
+assert "<td>C</td><td>Floor 1</td><td>102</td>" in request("properties.php?status=family_occupied")
 assert "C / 102" in request("flat-owners.php?id="+oid_b)
 request("flat-owners.php?id="+oid_b,dict(csrf=manager_token,society_id=sid,id=oid_b,action="approve",verified="yes"),303)
 assert "C / 102" in request("visitors.php")
@@ -468,7 +473,8 @@ request("select-society.php",dict(csrf=adtoken,society_id=other),303)
 request(managed_url,expected=404)
 request("tenant-directory.php",dict(tenant_data,csrf=adtoken,society_id=other),404)
 request("select-society.php",dict(csrf=adtoken,society_id=sid),303)
-assert "Flat owners" in request("residents.php") and "Tenants" in request("residents.php")
+assert "Back to Property Management" in request("residents.php")
+assert "Occupancy records" not in request("flat-owners.php?status=all")
 request("flat-owners.php?status=all",dict(managed,csrf=adtoken,name="Admin Created Owner",email="admin-created-owner@example.test",unit_id=unit,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),303)
 assert "Admin Created Owner" in request("flat-owners.php?status=all")
 opener=fresh_session()

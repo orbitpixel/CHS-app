@@ -94,8 +94,7 @@ function render_owner_tenants(array $o,array $data,bool $edit,?int $managerSocie
 }
 
 function resident_management_nav(array $society,string $current):string {
- $links=can_access($society,'residents')?['residents.php'=>'Occupancy records']:[];
- $links+=['flat-owners.php?status=all'=>'Flat owners','tenant-directory.php'=>'Tenants'];
+ $links=['flat-owners.php?status=all'=>'Flat owners','tenant-directory.php'=>'Tenants'];
  return module_navigation_tabs($links,$current,'Resident Management','resident-tabs');
 }
 
