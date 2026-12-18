@@ -113,3 +113,9 @@ body.visitor-photo-open{overflow:hidden}
 .notice-card{background:#fff;border:1px solid #dbe4e7;border-radius:.8rem;padding:1rem 1.15rem;overflow-wrap:anywhere}
 .notice-card h3 a{color:#125a5b;text-decoration:none}.notice-card h3 a:hover{text-decoration:underline}
 .notice-body{line-height:1.65;white-space:normal;overflow-wrap:anywhere}
+
+.facility-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.5rem}
+.facility-slot{display:flex;flex-direction:column;gap:.2rem;padding:.65rem;border-radius:.6rem;border:1px solid #d9e2ec;font-size:.85rem}
+.facility-available{background:#eaf8ee;color:#14532d;border-color:#b3e5c1}
+.facility-reserved{background:#fff4df;color:#78350f;border-color:#f3d49a}
+.facility-past,.facility-unavailable{background:#f1f3f5;color:#495057}
