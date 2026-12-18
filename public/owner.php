@@ -28,7 +28,7 @@ if(!$ready){
 }
 echo '<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Flat owner navigation">';
 foreach($views as $key=>$label)echo '<a class="btn '.($view===$key?'btn-primary':'btn-outline-primary').'" href="owner.php?view='.$key.'"'.($view===$key?' aria-current="page"':'').'>'.esc($label).'</a>';
-echo '</nav><h1 class="h2 fw-bold">'.esc($views[$view]).'</h1><p class="text-secondary">'.esc($o['society_name']).' · '.esc(unit_option_label($o)).'</p>';
+echo '<a class="btn btn-outline-primary" href="billing.php">Maintenance bills</a></nav><h1 class="h2 fw-bold">'.esc($views[$view]).'</h1><p class="text-secondary">'.esc($o['society_name']).' · '.esc(unit_option_label($o)).'</p>';
 alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if($view==='family')render_owner_family($o,owner_details($db,(int)$o['id']),true);
 elseif($view==='vehicles')render_owner_vehicles($o,true);

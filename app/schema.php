@@ -27,6 +27,7 @@ function create_schema(PDO $db): void {
     ];
     foreach ($statements as $sql) $db->exec($sql);
     foreach (operation_schema() as $sql) $db->exec($sql);
+    foreach (billing_schema() as $sql) $db->exec($sql);
 }
 function validate_install(array $values): array {
     $errors = [];
@@ -74,7 +75,7 @@ function application_name(PDO $db): string {
 }
 
 function ensure_schema(PDO $db): void {
-    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents'] as $table) {
+    foreach (['chs_installation','chs_users','chs_societies','chs_memberships','chs_membership_roles','chs_login_attempts','chs_visits','chs_staff','chs_units','chs_residents','chs_unit_residents','chs_visit_units','chs_staff_accounts','chs_staff_usernames','chs_visit_photos','chs_flat_owners','chs_owner_family','chs_owner_tenants','chs_tenant_documents','chs_bills','chs_bill_payments'] as $table) {
         if (!table_exists($db,$table)) { create_schema($db); break; }
     }
     // Append roles without changing any existing ENUM positions or memberships.
@@ -128,4 +129,11 @@ function operation_schema(): array {
  "CREATE TABLE IF NOT EXISTS chs_owner_tenants (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id BIGINT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, phone VARCHAR(32) NOT NULL, email VARCHAR(254) NOT NULL DEFAULT '', start_date DATE NOT NULL, end_date DATE NULL, created_at BIGINT NOT NULL, KEY tenant_owner(owner_id), FOREIGN KEY(owner_id) REFERENCES chs_flat_owners(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
  "CREATE TABLE IF NOT EXISTS chs_tenant_documents (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT UNSIGNED NOT NULL, document_type ENUM('rent_agreement','other') NOT NULL, file_name VARCHAR(180) NOT NULL, mime_type VARCHAR(40) NOT NULL, file_bytes MEDIUMBLOB NOT NULL, uploaded_at BIGINT NOT NULL, KEY document_tenant(tenant_id), FOREIGN KEY(tenant_id) REFERENCES chs_owner_tenants(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
  ];
+}
+
+function billing_schema(): array {
+    return [
+        "CREATE TABLE IF NOT EXISTS chs_bills (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, society_id BIGINT UNSIGNED NOT NULL, unit_id BIGINT UNSIGNED NOT NULL, owner_id BIGINT UNSIGNED NULL, flat_label VARCHAR(100) NOT NULL, owner_name VARCHAR(120) NOT NULL DEFAULT '', period_start DATE NOT NULL, due_date DATE NOT NULL, currency CHAR(3) NOT NULL, maintenance_minor BIGINT UNSIGNED NOT NULL, parking_minor BIGINT UNSIGNED NOT NULL, sinking_minor BIGINT UNSIGNED NOT NULL, repair_minor BIGINT UNSIGNED NOT NULL, other_minor BIGINT UNSIGNED NOT NULL, other_label VARCHAR(100) NOT NULL DEFAULT '', total_minor BIGINT UNSIGNED NOT NULL, issued_at BIGINT NOT NULL, issued_by BIGINT UNSIGNED NOT NULL, UNIQUE KEY bill_period(society_id,unit_id,period_start), UNIQUE KEY bill_society(id,society_id), KEY bill_owner(owner_id,period_start), FOREIGN KEY(unit_id,society_id) REFERENCES chs_units(id,society_id), FOREIGN KEY(owner_id) REFERENCES chs_flat_owners(id), FOREIGN KEY(issued_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS chs_bill_payments (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, bill_id BIGINT UNSIGNED NOT NULL, society_id BIGINT UNSIGNED NOT NULL, amount_minor BIGINT UNSIGNED NOT NULL, method ENUM('cash','cheque','bank_transfer','upi') NOT NULL, reference_no VARCHAR(100) NOT NULL DEFAULT '', payment_date DATE NOT NULL, request_key CHAR(32) CHARACTER SET ascii NOT NULL, recorded_at BIGINT NOT NULL, recorded_by BIGINT UNSIGNED NOT NULL, reversed_at BIGINT NULL, reversed_by BIGINT UNSIGNED NULL, reversal_reason VARCHAR(200) NOT NULL DEFAULT '', UNIQUE KEY payment_request(bill_id,request_key), KEY bill_payments(bill_id,society_id,reversed_at), FOREIGN KEY(bill_id,society_id) REFERENCES chs_bills(id,society_id), FOREIGN KEY(recorded_by) REFERENCES chs_users(id), FOREIGN KEY(reversed_by) REFERENCES chs_users(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ];
 }

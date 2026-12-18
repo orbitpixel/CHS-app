@@ -152,7 +152,7 @@ assert "Staff Management" not in dash and "Dashboard" not in dash and "Your soci
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -220,6 +220,7 @@ opener=fresh_session();owner_a=opener
 pending=signup_owner("owner-a@example.test","Owner A","B","101")
 assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
+request("billing.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403)
 opener=manager_opener;token=manager_token
@@ -345,3 +346,55 @@ assert "Dashboard" in request("owner.php")
 print("Resident owner and tenant management; no-login migration and linking; management credential creation passed.")
 print("Flat owner signup, approval, data management, private document download and access isolation passed.")
 print("PHP/MySQL smoke passed: login, visitors, staff, property, resident, history, role/tenant isolation, manager provisioning, username and email login, mobile photo capture, private photo access, reset, deactivation, CSRF.")
+# Monthly billing: integral money, duplicate issuance, partial receipts, correction and access.
+opener=manager_opener
+assert "Maintenance Billing &amp; Payments" in request("billing.php")
+charge=dict(csrf=manager_token,society_id=sid,action="issue",unit_id=flat,period="2026-12",due_date="2026-12-31",maintenance="1000.25",parking="100",sinking="50",repair="0",other="0",other_label="")
+request("billing.php",dict(charge,maintenance="1.001"),400)
+request("billing.php",dict(charge,society_id=other),409)
+request("billing.php",charge,303)
+request("billing.php",charge,303)
+register=request("billing.php?month=2026-12")
+assert register.count(">INV-")==1 and "INR 1,150.25" in register
+bill_id=re.search(r'billing.php\?id=(\d+)',register).group(1)
+bill_url="billing.php?id="+bill_id
+invoice=request(bill_url)
+key=get_id(invoice,"request_key")
+received=re.search(r'name="payment_date".*?value="([\d-]+)"',invoice).group(1)
+payment=dict(csrf=manager_token,society_id=sid,action="record",request_key=key,amount="500.10",method="upi",reference_no="TEST-UPI-1",payment_date=received)
+request(bill_url,dict(payment,amount="1150.26"),400)
+request(bill_url,dict(payment,reference_no=""),400)
+request(bill_url,payment,303)
+request(bill_url,payment,303)
+invoice=request(bill_url)
+assert invoice.count("Receipt REC-")==1 and "INR 650.15" in invoice
+receipt=get_id(invoice,"payment_id")
+second_payment=dict(payment,request_key=get_id(invoice,"request_key"),amount="650.15",reference_no="TEST-UPI-2")
+request(bill_url,second_payment,303)
+assert ">Paid</span>" in request(bill_url)
+request(bill_url,dict(payment,request_key="a"*32),400)
+request(bill_url,dict(csrf=manager_token,society_id=sid,action="reverse",payment_id=receipt,reason="Duplicate collection"),303)
+invoice=request(bill_url)
+assert "Reversed" in invoice and "INR 500.10" in invoice
+request(bill_url,dict(csrf=manager_token,society_id=sid,action="reverse",payment_id=receipt,reason="Already reversed"),400)
+request("billing.php",dict(charge,unit_id="all"),303)
+register=request("billing.php?month=2026-12")
+assert register.count(">INV-")>1
+opener=managed_session
+assert "Maintenance bills" in request("owner.php")
+assert "INV-"+bill_id in request("billing.php?month=2026-12")
+assert "Record payment received" not in request(bill_url)
+request(bill_url,payment,403)
+opener=owner_b
+request(bill_url,expected=404)
+opener=owner_a
+request(bill_url,expected=403)
+opener=fresh_session()
+request(bill_url,expected=403)
+opener=fresh_session()
+dashboard=login(email,password);billing_admin_token=csrf(dashboard)
+request("select-society.php",dict(csrf=billing_admin_token,society_id=other),303)
+request(bill_url,expected=404)
+request("select-society.php",dict(csrf=billing_admin_token,society_id=sid),303)
+assert "Receipt REC-" in request(bill_url)
+print("Monthly invoices, duplicate prevention, exact partial payments, reversal, owner and society isolation passed.")
