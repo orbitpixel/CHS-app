@@ -66,6 +66,11 @@ unit=get_id(props)
 post("residents","create",name="Test <Owner>",email="owner@example.test",phone="1234567890")
 res=request("residents.php");assert "Test &lt;Owner&gt;" in res
 assert "Occupancy records" in res and 'aria-label="Society navigation"' not in res
+assert '<ul class="nav nav-tabs resident-tabs">' in res
+assert '<a class="nav-link active" href="residents.php" aria-current="page">Occupancy records</a>' in res
+assert '<a class="nav-link" href="flat-owners.php?status=all">Flat owners</a>' in res
+assert '<a class="nav-link active" href="flat-owners.php?status=all" aria-current="page">Flat owners</a>' in request("flat-owners.php?status=all")
+assert '<a class="nav-link active" href="tenant-directory.php" aria-current="page">Tenants</a>' in request("tenant-directory.php")
 resident=get_id(res)
 post("residents","assign",resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
 post("residents","assign",409,resident_id=resident,unit_id=unit,relationship="owner",lives_here="0")
@@ -312,7 +317,11 @@ opener=manager_opener
 listing=request("flat-owners.php?status=all")
 assert "Owner B" in listing and "owner-b@example.test" in listing
 assert request(docurl,raw=True)==pdf
-assert "Tenant directory" in request("tenant-directory.php")
+tenant_tabs=request("tenant-directory.php")
+assert "Tenant directory" in tenant_tabs
+assert '<ul class="nav nav-tabs resident-tabs">' in tenant_tabs
+assert '<a class="nav-link active" href="tenant-directory.php" aria-current="page">Tenants</a>' in tenant_tabs
+assert 'href="residents.php"' not in tenant_tabs
 flat=re.search(r'<option value="(\d+)">A / G01 \(Ground floor\)</option>',listing).group(1)
 managed=dict(csrf=manager_token,society_id=sid,action="create_owner",name="Managed Owner",phone="1234567890",email="managed@example.test",unit_id=flat,bike_count="1",car_count="2",password="",confirm_password="",verified="yes")
 request("flat-owners.php?status=all",managed,303)
