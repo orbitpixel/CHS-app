@@ -1290,3 +1290,41 @@ request("flat-owners.php",new_managed,303)
 assert "D / 301 (Floor 3)" in request("visitors.php")
 request("flat-owners.php",dict(new_managed,name="Duplicate",wing="D"),400)
 print("Owner-supplied property registration, manager correction and on-behalf creation passed.")
+
+
+# Bulk property CSV import: validation, preview, atomic save, role isolation and stale duplicate.
+opener=facility_manager
+bulk=request("property-import.php")
+bulk_token=csrf(bulk)
+assert 'Import CSV' in request("properties.php")
+header="wing,floor_no,flat_number,unit_type,area_sqft,occupancy_declaration"
+assert request("property-import.php?template=1").strip()==header
+bulk_fields=dict(csrf=bulk_token,society_id=sid,action="preview")
+def bulk_preview(content,expected=200):
+    return request("property-import.php",bulk_fields,expected,photo=content.encode("utf-8"),photo_field="csv_file")
+valid=header+"\nX,1,CSV-101,flat,700,unknown\nX,0,CSV-G01,flat,,vacant\n"
+assert "Floor must be an integer" in bulk_preview(header+"\nX,abc,CSV-BAD,flat,,\n",400)
+assert "Duplicate wing and flat number" in bulk_preview(header+"\nX,1,CSV-DUP,flat,,\nX Wing,2,CSV-DUP,flat,,\n",400)
+assert "No properties were imported" in bulk_preview(header+"\nX,1,CSV-ATOMIC,flat,,\nX,1,CSV-BAD,flat,-10,\n",400)
+assert "<td>CSV-ATOMIC</td>" not in request("properties.php?q=CSV-ATOMIC")
+preview=bulk_preview("\ufeff"+valid)
+assert "Review 2 properties" in preview and "CSV-101" in preview and "CSV-G01" in preview
+assert "<td>CSV-101</td>" not in request("properties.php?q=CSV-101")
+import_token=get_id(preview,"import_token")
+commit_fields=dict(csrf=bulk_token,society_id=sid,action="import",import_token=import_token)
+request("property-import.php",dict(commit_fields,csrf="bad"),403)
+request("property-import.php",commit_fields,303,location="properties.php")
+assert "2 properties imported successfully" in request("properties.php")
+assert "<td>CSV-101</td>" in request("properties.php?q=CSV-101") and "<td>CSV-G01</td>" in request("properties.php?q=CSV-G01&status=vacant")
+request("property-import.php",commit_fields,400)
+assert "already exist" in bulk_preview(valid,400)
+# New duplicates appearing after preview roll back every row, including earlier inserts.
+preview=bulk_preview(header+"\nX,1,CSV-ROLLBACK,flat,,\nX,1,CSV-RACE,flat,,\n")
+request("properties.php",dict(csrf=bulk_token,society_id=sid,action="create",wing="X",floor_no="1",flat_number="CSV-RACE",unit_type="flat"),303)
+request("property-import.php",dict(commit_fields,import_token=get_id(preview,"import_token")),400)
+assert "<td>CSV-ROLLBACK</td>" not in request("properties.php?q=CSV-ROLLBACK")
+opener=facility_owner
+request("property-import.php",expected=403)
+opener=notice_admin
+request("property-import.php")
+print("Bulk property CSV template, preview, validation, atomic import and access checks passed.")

@@ -97,7 +97,7 @@ function render_module(string $module,array $labels,array $society,array $d,arra
     }
     if($module==='properties')$fields=$typeField.$fields;
     $form='<h2 class="h5 fw-bold">'.($editing?'Edit ':'Add ').$noun.'</h2><form method="post" action="'.$path.'">'.tokens($sid,$editing?'edit':'create',$r['id']??null).'<div class="row g-2">'.$fields.'</div>'.submit_button($editing?'Save changes':'Add '.$noun).($editing?' '.link_button($path,'Cancel','btn-outline-secondary'):'').'</form>';
-    if($module==='properties'&&!$editing)$form='<p class="text-secondary">Add each flat with its wing, floor and flat number. Residents can select active flats from this list when registering.</p>'.$form;
+    if($module==='properties'&&!$editing)$form='<div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3"><p class="text-secondary mb-0">Add each flat with its wing, floor and flat number. Residents can select active flats from this list when registering.</p>'.link_button('property-import.php','Import CSV','btn-outline-primary').'</div>'.$form;
     foreach($d['rows'] as $x){
         $active=$x['status']==='active';$pending=$module==='properties'&&$x['status']==='pending_registration';
         $rows.='<tr>';
