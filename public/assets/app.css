@@ -176,3 +176,55 @@ body.visitor-photo-open{overflow:hidden}
  .owner-summary-avatar{flex-basis:3rem;height:3rem;font-size:1.1rem}
  .owner-summary-footer{align-items:flex-start;flex-direction:column;gap:.4rem}
 }
+
+/* Owner workspace header: persistent navigation, notification popover and touch-friendly controls. */
+.owner-topbar{position:relative;z-index:15;background:#fff}
+.owner-header-inner{max-width:1600px;padding:0 clamp(.9rem,2.3vw,2rem)}
+.owner-header-row{display:flex;align-items:center;justify-content:space-between;gap:.7rem;min-height:72px;padding:.7rem 0}
+.owner-header-brand{min-width:0;font-size:1.02rem;gap:.65rem}
+.owner-header-brand>span:last-child{overflow-wrap:anywhere}
+.owner-header-actions{display:flex;align-items:center;gap:.5rem;flex:none}
+.owner-header-actions form{margin:0}
+.owner-icon-button{position:relative;display:grid;place-items:center;width:44px;height:44px;border:1px solid #dbe4e7;border-radius:.65rem;background:white;color:#234353;cursor:pointer;list-style:none}
+.owner-icon-button::-webkit-details-marker{display:none}
+.owner-icon-button:hover,.owner-notifications[open]>.owner-icon-button{background:#e8f3f2;color:#125a5b;border-color:#afceca}
+.owner-menu-toggle{display:none}
+.owner-sign-out{min-height:44px;font-size:.88rem;font-weight:600;border-radius:.65rem;white-space:nowrap}
+.owner-header-nav{display:flex;flex-wrap:wrap;gap:.15rem 1rem;border-top:1px solid #edf1f3;padding:.25rem 0 0}
+.owner-header-nav a{color:#526574;display:inline-flex;align-items:center;min-height:46px;padding:.5rem .5rem;border-bottom:3px solid transparent;font-weight:600;font-size:.89rem;text-decoration:none}
+.owner-header-nav a:hover{color:#125a5b;background:#f2f8f7}
+.owner-header-nav a.is-current{color:#125a5b;border-bottom-color:#125a5b}
+.owner-notifications{position:relative}
+.owner-notification-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 4px;border-radius:99px;background:#a52335;color:white;border:2px solid white;display:grid;place-items:center;font-size:.66rem;font-weight:750;line-height:1}
+.owner-notification-panel{position:absolute;right:0;top:calc(100% + .65rem);width:min(355px,calc(100vw - 2rem));max-height:min(65vh,500px);overflow:auto;overscroll-behavior:contain;border:1px solid #dbe4e7;border-radius:.85rem;background:#fff;box-shadow:0 15px 35px rgba(20,44,59,.16);z-index:30}
+.owner-notification-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem;border-bottom:1px solid #e7edf0}
+.owner-notification-heading h2{font-size:1.05rem;font-weight:750;margin:0}
+.owner-notification-total{font-size:.8rem;color:#526574}
+.owner-notification-empty{padding:1.1rem;color:#526574;font-size:.9rem;margin:0}
+.owner-notification-list{list-style:none;padding:.25rem;margin:0}
+.owner-notification-list li+li{border-top:1px solid #edf1f3}
+.owner-notification-list a{display:flex;align-items:center;gap:.65rem;padding:.8rem .75rem;border-radius:.5rem;text-decoration:none;color:#162e3c}
+.owner-notification-list a:hover{background:#f0f7f6}
+.owner-notification-icon{display:grid;place-items:center;background:#e1f0ee;color:#125a5b;border-radius:.55rem;width:38px;height:38px;flex:none}
+.owner-notification-text{display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1}
+.owner-notification-text strong{font-size:.87rem;font-weight:650;overflow-wrap:anywhere}
+.owner-notification-text small{font-size:.76rem;color:#526574}
+.owner-notification-number{background:#e8efef;color:#125a5b;border-radius:99px;min-width:24px;text-align:center;padding:.2rem .4rem;font-weight:700;font-size:.78rem}
+.owner-main{flex:1}
+@media(max-width:991px){
+ .owner-header-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;padding:.5rem 0}
+ .owner-header-nav a{border:0;border-radius:.45rem;padding:.65rem .55rem}
+ .owner-header-nav a.is-current{background:#e1f0ee}
+ [data-owner-header][data-enhanced] .owner-menu-toggle{display:grid}
+ [data-owner-header][data-enhanced][data-menu-open="false"] .owner-header-nav{display:none}
+}
+@media(max-width:575px){
+ .owner-header-row{min-height:64px}
+ .owner-header-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .owner-header-brand .brand-mark{padding:.35rem .5rem}
+ .owner-header-brand{font-size:.88rem}
+ .owner-header-actions{gap:.3rem}
+ .owner-sign-out{padding:.45rem .45rem;font-size:.78rem}
+ .owner-notifications{position:static}
+ .owner-notification-panel{top:calc(100% + .4rem);right:.75rem;left:.75rem;width:auto}
+}

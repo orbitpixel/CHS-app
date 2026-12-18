@@ -259,6 +259,7 @@ pending=signup_owner("owner-a@example.test","Owner A","B Wing","101",document=re
     tenant_phone_0="1234567890",tenant_email_0="signup-tenant@example.test",tenant_start_date_0="2026-12-01",
     parking_type_0="car",parking_number_0="SIGNUP-CAR",parking_registration_0="MH12TEST")
 assert "verification is pending" in pending
+assert 'id="owner-header-nav"' not in pending and 'id="owner-notifications"' not in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
@@ -296,6 +297,13 @@ request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="
 opener=owner_a
 dashboard=request("owner.php")
 assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
+assert 'id="owner-header-nav"' in dashboard and 'id="owner-notifications"' in dashboard
+assert 'href="owner.php?view=dashboard" aria-current="page"' in dashboard
+assert "You’re all caught up" in dashboard
+for route in ["owner.php?view=family","owner.php?view=vehicles","owner.php?view=tenants","billing.php","complaints.php","notices.php","facilities.php","parking.php"]:
+    owner_page=request(route)
+    assert 'id="owner-header-nav"' in owner_page and 'href="'+route+'" aria-current="page"' in owner_page
+    assert "Notifications are temporarily unavailable" not in owner_page
 assert "Signup Family" in request("owner.php?view=family")
 assert request(signup_doc,raw=True)==registration_pdf
 assert "SIGNUP-CAR" in request("parking.php")
@@ -470,6 +478,9 @@ receipt=get_id(invoice,"payment_id")
 second_payment=dict(payment,request_key=get_id(invoice,"request_key"),amount="650.15",reference_no="TEST-UPI-2")
 request(bill_url,second_payment,303)
 assert ">Paid</span>" in request(bill_url)
+opener=managed_session
+assert 'data-notification-category="bills"' not in request("owner.php")
+opener=manager_opener
 request(bill_url,dict(payment,request_key="a"*32),400)
 request(bill_url,dict(csrf=manager_token,society_id=sid,action="reverse",payment_id=receipt,reason="Duplicate collection"),303)
 invoice=request(bill_url)
@@ -479,11 +490,14 @@ request("billing.php",dict(charge,unit_id="all"),303)
 register=request("billing.php?month=2026-12")
 assert register.count(">INV-")>1
 opener=managed_session
-assert "Maintenance bills" in request("owner.php")
+owner_notifications=request("owner.php")
+assert "Maintenance bills" in owner_notifications
+assert 'href="'+bill_url+'" data-notification-category="bills" data-notification-count="1"' in owner_notifications
 assert "INV-"+bill_id in request("billing.php?month=2026-12")
 assert "Record payment received" not in request(bill_url)
 request(bill_url,payment,403)
 opener=owner_b
+assert 'href="'+bill_url+'" data-notification-category="bills"' not in request("owner.php")
 request(bill_url,expected=404)
 opener=owner_a
 request(bill_url,expected=403)
@@ -563,6 +577,7 @@ request("complaints.php",complaint,303,photo=pdf,photo_field="attachment")
 request("complaints.php",complaint,303,photo=pdf,photo_field="attachment")
 listing=request("complaints.php")
 assert listing.count("Leaking &lt;pipe&gt;")==1
+assert 'data-notification-category="complaints" data-notification-count="1"' in listing
 cid=re.search(r'complaints.php\?id=(\d+)">CMP-',listing).group(1)
 curl="complaints.php?id="+cid
 attachment="complaint-attachment.php?id="+cid
@@ -589,6 +604,7 @@ request(curl,dict(update,status="resolved",note="Pipe repaired"),303)
 assert request(attachment,raw=True)==pdf
 opener=managed_session
 assert "Pipe repaired" in request(curl) and "Review resolution" in request(curl)
+assert 'data-notification-category="complaints"' not in request("owner.php")
 request(curl,dict(csrf=complaint_token,society_id=sid,action="reopen",note="",rating=""),400)
 request(curl,dict(csrf=complaint_token,society_id=sid,action="reopen",note="Still leaking",rating=""),303)
 opener=manager_opener
@@ -635,6 +651,7 @@ assert request(nattachment,raw=True)==pdf
 opener=managed_session
 assert "Notice board" in request("owner.php")
 assert "Annual &lt;Meeting&gt;" not in request("notices.php")
+assert 'data-notification-category="notices"' not in request("owner.php")
 request(nurl,expected=404);request(nattachment,expected=404)
 opener=manager_opener
 request(nurl,dict(csrf=manager_token,society_id=sid,action="publish"),303)
@@ -653,6 +670,8 @@ opener=managed_session
 notices=request("notices.php")
 assert "Annual &lt;Meeting&gt;" in notices and "Future scheduled notice" not in notices and "Expired draft" not in notices
 assert 'id="admin-sidebar"' not in notices
+assert 'href="'+nurl+'" data-notification-category="notices" data-notification-count="1"' in notices
+assert 'href="'+futureurl+'" data-notification-category="notices"' not in notices
 assert "Please attend &lt;safely&gt;" in request(nurl)
 request(futureurl,expected=404);request("notice-attachment.php?id="+futureid,expected=404)
 assert request(nattachment,raw=True)==pdf
@@ -661,8 +680,10 @@ request(nurl,dict(csrf=ntoken,society_id=sid,action="publish"),403)
 request(nurl,dict(csrf=ntoken,society_id=sid,action="mark_read"),303)
 request(nurl,dict(csrf=ntoken,society_id=sid,action="mark_read"),303)
 assert "Acknowledged" in request(nurl)
+assert 'data-notification-category="notices"' not in request("owner.php")
 opener=owner_b
 assert "Annual &lt;Meeting&gt;" in request("notices.php")
+assert 'href="'+nurl+'" data-notification-category="notices" data-notification-count="1"' in request("owner.php")
 assert "Acknowledge notice" in request(nurl)
 opener=owner_a
 request(nurl,expected=403)
@@ -769,9 +790,10 @@ request(availability,dict(first,starts_at="10:15"),400)
 request(availability,first,303)
 request(availability,first,303)
 booking_list=request("facilities.php")
-ids=re.findall(r'facilities.php\?booking=(\d+)',booking_list)
+ids=re.findall(r'facilities.php\?booking=(\d+)">',booking_list)
 assert len(ids)==1
 burl="facilities.php?booking="+ids[0]
+assert 'href="'+burl+'" data-notification-category="bookings" data-notification-count="1"' in booking_list
 assert "Pending approval" in request(burl)
 request(burl,dict(csrf=first["csrf"],society_id=sid,action="approve",note=""),403)
 opener=owner_b
@@ -867,6 +889,7 @@ opener=owner_b
 request(curl,expected=404)
 opener=facility_owner
 assert "250.00" in request(curl) and "150.00" in request(curl)
+assert 'data-notification-category="parking" data-notification-count="2"' in request("owner.php")
 assert "Managed Tenant Updated" in request("parking.php")
 request(curl,dict(pmt,csrf=csrf(request(curl))),403)
 opener=facility_manager

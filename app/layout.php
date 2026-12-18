@@ -1,12 +1,17 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/admin-shell.php';
+require_once __DIR__.'/owner-header.php';
 
-function page_header(string $title, string $brand='CHS App', ?array $user=null,bool $securityMobile=false,?array $notifications=null,?array $workspace=null,?array $brandSociety=null): void {
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($title).' | '.esc($brand).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css"><script defer src="assets/jquery.min.js"></script><script defer src="assets/app.js"></script></head><body class="'.($securityMobile?'security-mobile':($workspace?'admin-shell':'')).'"'.($user?' data-session-remaining="'.esc(session_remaining_seconds()).'"':'').'>';
+function page_header(string $title, string $brand='CHS App', ?array $user=null,bool $securityMobile=false,?array $notifications=null,?array $workspace=null,?array $brandSociety=null,?array $ownerHeader=null): void {
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($title).' | '.esc($brand).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css"><script defer src="assets/jquery.min.js"></script><script defer src="assets/app.js"></script></head><body class="'.($securityMobile?'security-mobile':($workspace?'admin-shell':($ownerHeader?'owner-shell':''))).'"'.($user?' data-session-remaining="'.esc(session_remaining_seconds()).'"':'').'>';
     if($workspace&&!$securityMobile&&$user){
         echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a>';
         admin_header($title,$brand,$user,$workspace);return;
+    }
+    if($ownerHeader&&$user&&!$securityMobile){
+        echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a>';
+        render_owner_header($brand,$brandSociety,$ownerHeader);return;
     }
     echo '<a class="visually-hidden-focusable skip" href="#main">Skip to content</a><header class="topbar"><div class="container d-flex justify-content-between align-items-center py-3"><a class="brand" href="'.($securityMobile?'visitors.php':'index.php').'">'.society_logo_mark($brandSociety).'<span>'.esc($brand).'</span></a>';
     if($securityMobile&&$notifications!==null){
