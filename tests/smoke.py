@@ -828,6 +828,16 @@ from decimal import Decimal
 opener=facility_manager
 finance=request("finance.php")
 assert "Financial Reports & Accounting" in finance and "Member receivables" in finance
+assert '<ul class="nav nav-tabs finance-tabs">' in finance
+assert 'aria-current="page">Overview</a>' in finance
+past_report=request("finance.php?year=2000&view=journal")
+assert '<a class="nav-link active" href="finance.php?year=2000&amp;view=journal" aria-current="page">General journal</a>' in past_report
+assert past_report.count('class="nav-link')==9
+assert 'href="finance.php?year=2000&amp;view=balance">Balance sheet</a>' in past_report
+assert 'name="year" class="form-select"' in past_report and "Download CSV" in past_report
+voucher_tabs=request("finance.php?year=2000&view=vouchers")
+assert 'aria-current="page">Vouchers</a>' in voucher_tabs and 'aria-label="Create voucher"' in voucher_tabs
+
 year=int(pday[:4])-(int(pday[5:7])<4)
 def report(view,extra=""):
     return list(csv.DictReader(io.StringIO(request(f"finance.php?year={year}&view={view}&export=csv"+extra))))
