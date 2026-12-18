@@ -60,6 +60,12 @@ request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
 # Existing inventory can predate owner registration. New flat creation through
 # Property Management itself is no longer allowed.
+property_form=request("properties.php")
+assert '<option value="flat">Flat</option>' in property_form
+assert '<option value="shop" selected>Shop</option>' in property_form
+assert '<option value="other">Others</option>' in property_form
+assert 'flat-owners.php?status=all&amp;new=1#add-flat-owner' in property_form
+assert '<details id="add-flat-owner" open>' in request("flat-owners.php?status=all&new=1")
 post("properties","create",400,wing="A",floor_no="1",flat_number="101",unit_type="flat",area_sqft="800")
 subprocess.check_call(["php","tests/property-registration-fixture.php","A","1","101","800"])
 subprocess.check_call(["php","tests/property-registration-fixture.php","legacy-status"])
