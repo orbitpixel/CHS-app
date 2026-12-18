@@ -28,8 +28,23 @@ function register_owner(PDO $db):void {
     $db->beginTransaction();
     try{
         $unit=sql($db,"SELECT u.id,u.society_id FROM chs_units u JOIN chs_societies s ON s.id=u.society_id WHERE s.slug=? AND s.status='active' AND u.wing=? AND u.flat_number=? AND u.status='active' AND u.unit_type='flat' FOR UPDATE",[$slug,$wing,$flat])->fetch();
-        if(!$unit||sql($db,'SELECT id FROM chs_users WHERE email=?',[$email])->fetchColumn())throw new DomainException('Registration could not be completed. Check your details or contact the society manager.');
-        sql($db,'INSERT INTO chs_users(email,password_hash) VALUES(?,?)',[$email,$hash]);$uid=(int)$db->lastInsertId();
+        // Prefer the exact property label. Accept common single-letter wing formats
+        // only if the fallback identifies exactly one active flat in this society.
+        if(!$unit&&preg_match('/^(?:wing\s+)?([a-z])(?:\s+wing)?$/iD',$wing,$match)){
+            $letter=strtoupper($match[1]);
+            $units=sql($db,"SELECT u.id,u.society_id FROM chs_units u JOIN chs_societies s ON s.id=u.society_id WHERE s.slug=? AND s.status='active' AND u.wing IN (?,?,?) AND u.flat_number=? AND u.status='active' AND u.unit_type='flat' LIMIT 2 FOR UPDATE",[$slug,$letter,$letter.' Wing','Wing '.$letter,$flat])->fetchAll();
+            if(count($units)===1)$unit=$units[0];
+        }
+        if(!$unit)throw new DomainException('No matching active flat found. Check the society identifier, wing and flat number against Property Management, or ask your society manager.');
+        if(sql($db,'SELECT id FROM chs_users WHERE email=?',[$email])->fetchColumn())throw new DomainException('Unable to create a new login. If you have an existing account or pending registration, sign in instead. Otherwise contact your society manager.');
+        try{
+            sql($db,'INSERT INTO chs_users(email,password_hash) VALUES(?,?)',[$email,$hash]);
+        }catch(PDOException $e){
+            // Another request may have created the same email after the check.
+            if((int)($e->errorInfo[1]??0)===1062)throw new DomainException('Unable to create a new login. If you have an existing account or pending registration, sign in instead. Otherwise contact your society manager.');
+            throw $e;
+        }
+        $uid=(int)$db->lastInsertId();
         sql($db,'INSERT INTO chs_flat_owners(user_id,society_id,unit_id,name,phone,contact_email,created_at) VALUES(?,?,?,?,?,?,?)',[$uid,$unit['society_id'],$unit['id'],$name,$phone,$email,time()]);
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
