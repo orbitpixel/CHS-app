@@ -274,8 +274,16 @@ subprocess.check_call(["php","tests/owner-test-reset.php"])
 registration_form=request("register-owner.php")
 
 assert all(x in registration_form for x in ['name="bike_count"','name="family_name_0"','name="tenant_document_0"','name="parking_number_0"','enctype="multipart/form-data"'])
+# The public registration uses three accessible Bootstrap accordion panels.
+assert 'id="registration-household" data-registration-accordion' in registration_form
+for kind in ("family","parking","tenant"):
+    assert f'aria-controls="registration-{kind}-panel"' in registration_form
+    assert f'id="registration-{kind}-panel" class="accordion-collapse collapse show"' in registration_form
+assert registration_form.count('data-registration-expanded="false"')==3
 # A partially filled family row must roll back the owner/account and permit retry.
-request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="ROLLBACK",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
+invalid_registration=request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="ROLLBACK",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
+assert 'data-registration-expanded="true"><h2 class="accordion-header" id="registration-family-heading"' in invalid_registration
+assert 'value="Incomplete Family"' in invalid_registration
 registration_pdf=b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
 pending=signup_owner("owner-a@example.test","Owner A","B Wing","101",document=registration_pdf,
     bike_count="2",car_count="1",family_name_0="Signup Family",family_relationship_0="Spouse",

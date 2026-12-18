@@ -238,6 +238,27 @@ jQuery(function ($) {
   filterParkingTenants();
 });
 
+// Bootstrap accordion markup/styles; use the existing local jQuery instead
+// of loading another JavaScript bundle. Panels expand independently.
+jQuery(function ($) {
+  $("[data-registration-accordion] [data-registration-section]").each(function () {
+    const section = this;
+    const button = section.querySelector("[data-registration-toggle]");
+    const panel = section.querySelector(".accordion-collapse");
+    function setExpanded(expanded) {
+      button.setAttribute("aria-expanded", String(expanded));
+      button.classList.toggle("collapsed", !expanded);
+      panel.classList.toggle("show", expanded);
+    }
+    setExpanded(section.dataset.registrationExpanded === "true");
+    button.disabled = false;
+    button.addEventListener("click", () => setExpanded(button.getAttribute("aria-expanded") !== "true"));
+    // Reveal invalid controls (e.g. a mistyped optional email) before the
+    // browser focuses them, even if the user has closed that panel.
+    panel.addEventListener("invalid", () => setExpanded(true), true);
+  });
+});
+
 // Repeat optional household fields on both owner registration forms.
 jQuery(function ($) {
   $(document).on("click", "[data-add-registration-row]", function () {
