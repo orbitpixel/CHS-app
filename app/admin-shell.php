@@ -22,7 +22,7 @@ function admin_nav_link(string $route,string $label,string $symbol,string $activ
 function admin_header(string $title,string $brand,array $user,array $workspace):void {
     $selected=$workspace['selected'];$active=basename((string)($_SERVER['SCRIPT_NAME']??'index.php'));
     $roles=explode(',',(string)($selected['roles']??''));
-    $role=in_array('society_admin',$roles,true)?'Society administrator':(in_array('manager',$roles,true)?'Society manager':($workspace['platform']?'Platform administrator':'Society member'));
+    $role=in_array('society_admin',$roles,true)?'Society administrator':(in_array('manager',$roles,true)?'Society manager':($workspace['platform']?'Administrator':'Society member'));
     $pending=$workspace['pending_owners']??null;$approvalAlert='';
     if($pending!==null){
         $approvalAlert='<a class="admin-approval-alert btn btn-outline-secondary btn-sm" id="admin-owner-alert" href="flat-owners.php?status=pending" data-url="owner-approval-alerts.php" data-society-id="'.esc($selected['id']).'" aria-label="Pending owner approvals: '.esc($pending).'" title="Pending owner approvals">'.owner_header_icon('bell').'<span class="admin-approval-count badge text-bg-danger" aria-hidden="true"'.($pending?'':' hidden').'>'.esc($pending>99?'99+':$pending).'</span><span class="visually-hidden" role="status" id="admin-owner-alert-status">'.esc($pending).' pending owner approvals</span></a>';
@@ -49,8 +49,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
     }
     if(can_manage_society_logo($selected))admin_nav_link('society-settings.php','Society Settings','⚙',$active);
     if($workspace['platform']){
-        echo '<div class="admin-nav-heading">Platform</div>';
-        admin_nav_link('admin.php','Administration','⚙',$active);
+        admin_nav_link('admin.php','User & Role Management','♙',$active);
     }
     echo '</nav></aside><main id="main" class="admin-main">';
 }

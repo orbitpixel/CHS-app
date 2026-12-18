@@ -55,7 +55,10 @@ assert "Synthetic Society" in dash and "Property Management" in dash
 assert 'class="admin-shell"' in dash and 'id="admin-sidebar"' in dash and 'class="admin-main"' in dash
 assert "Maintenance overview" in dash and "Visitor activity" in dash and "Needs attention" in dash
 assert 'data-dashboard-metric="flats">0<' in dash
-token=csrf(dash);sid=re.search(r'<option value="(\d+)">Synthetic Society</option>',request("admin.php")).group(1)
+token=csrf(dash);user_roles=request("admin.php");sid=get_id(user_roles,"society_id")
+assert "User &amp; Role Management" in user_roles and "Synthetic Society" in user_roles
+assert "Platform administration" not in user_roles and "Platform</div>" not in dash
+assert 'name="society_id"' in user_roles and '<select class="form-select" id="society_id"' not in user_roles
 request("select-society.php",dict(csrf=token,society_id=sid),303)
 # Properties, uniqueness, owner/occupancy history and linked visitors.
 # Management configures active flats before owner registration.
@@ -131,9 +134,9 @@ request("visitors.php",dict(csrf="wrong",society_id=sid,action="check_in",name="
 assert "Create society" not in request("admin.php")
 request("admin.php",dict(csrf=token,action="create_society",name="Other Society",slug="other",timezone="Asia/Kolkata",currency="INR"),400)
 assert "Other Society" not in request("admin.php")
-subprocess.check_call(["php","tests/society-fixture.php"])
-other=re.search(r'<option value="(\d+)">Other Society</option>',request("admin.php")).group(1)
-request("admin.php",dict(csrf=token,action="grant_membership",email=email,password="",society_id=other,role="society_admin"),303)
+other=subprocess.check_output(["php","tests/society-fixture.php"],text=True).strip()
+assert other.isdigit() and "Other Society" not in request("admin.php")
+request("admin.php",dict(csrf=token,action="grant_membership",email=email,password="",society_id=other,role="society_admin"),409)
 request("select-society.php",dict(csrf=token,society_id=other),303)
 assert "Maintenance Officer" not in request("staff.php")
 assert "<td>101</td>" not in request("properties.php?wing_filter=B&floor_filter=1")
@@ -151,8 +154,8 @@ request(url,dict(csrf=token,society_id=sid,id=staff,action="create_login",userna
 assert "guard@example.test" in request("staff.php") and "guard01" in request("staff.php")
 request(url,dict(csrf=token,society_id=sid,id=staff,action="set_username",username="Security01"),303)
 assert "security01" in request("staff.php")
-# A linked security account cannot be promoted from platform administration.
-assert "Dedicated security accounts" in request("admin.php",dict(csrf=token,action="grant_membership",email="guard@example.test",password="",society_id=other,role="society_admin"))
+# A linked security account cannot be promoted from user and role management.
+assert "Dedicated security accounts" in request("admin.php",dict(csrf=token,action="grant_membership",email="guard@example.test",password="",society_id=sid,role="society_admin"))
 request("admin.php",dict(csrf=token,action="grant_membership",email="manager@example.test",password="Synthetic-Manager!123",society_id=sid,role="manager"),303)
 request("admin.php",dict(csrf=token,action="grant_membership",email="resident@example.test",password="Synthetic-Resident!123",society_id=sid,role="resident"),303)
 request("logout.php",dict(csrf=token),303)
