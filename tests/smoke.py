@@ -228,6 +228,9 @@ assert "Sign in" in request("index.php")
 subprocess.check_call(["php","tests/owner-test-reset.php"])
 def fresh_session():
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),NoRedirect())
+def try_signup(email,wing,flat,expected=400,society_code="main-society"):
+    body=request("register-owner.php")
+    return request("register-owner.php",dict(csrf=csrf(body),name="Registration Check",email=email,phone="1234567890",society_code=society_code,wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),expected)
 def signup_owner(email,name,wing,flat):
     opener_body=request("register-owner.php")
     request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),303)
@@ -236,7 +239,12 @@ def signup_owner(email,name,wing,flat):
     request("index.php",expected=303,location="owner.php")
     return request("owner.php")
 opener=fresh_session();owner_a=opener
-pending=signup_owner("owner-a@example.test","Owner A","B","101")
+assert "No matching active flat found" in try_signup("owner-a@example.test","B","does-not-exist")
+assert "No matching active flat found" in try_signup("owner-a@example.test","B","101",society_code="other")
+assert "If you have an existing account or pending registration" in try_signup("admin@example.test","B","101")
+# Failed attempts must not create an account. A common wing alias must still
+# create a pending owner for the exact same property, not auto-approve it.
+pending=signup_owner("owner-a@example.test","Owner A","B Wing","101")
 assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
