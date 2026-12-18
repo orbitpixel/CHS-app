@@ -23,3 +23,20 @@ function alert_list(array $errors): void {
     foreach ($errors as $error) echo '<li>'.esc($error).'</li>';
     echo '</ul></div>';
 }
+
+/** Navigation tabs link to PHP pages, so aria-current (not a JS tablist) is appropriate. */
+function module_navigation_tabs(array $links,string $current,string $label,string $class):string {
+    $html='<nav aria-label="'.esc($label).'" class="mb-4 d-print-none"><ul class="nav nav-tabs '.esc($class).'">';
+    foreach($links as $href=>$title){
+        $active=$current===$href;
+        $html.='<li class="nav-item"><a class="nav-link'.($active?' active':'').'" href="'.esc($href).'"'.($active?' aria-current="page"':'').'>'.esc($title).'</a></li>';
+    }
+    return $html.'</ul></nav>';
+}
+function billing_navigation(string $current):string {
+    return module_navigation_tabs([
+        'billing.php'=>'Bills & Payments',
+        'billing-settings.php'=>'Recurring billing settings',
+        'billing-reports.php'=>'Billing reports',
+    ],$current,'Maintenance Billing & Payments','billing-tabs');
+}

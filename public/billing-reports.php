@@ -27,8 +27,8 @@ foreach($bills as $b){
 $collections=billing_report_collections($db,$sid,$period);
 page_header('Billing reports',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
-<nav class="mb-3"><a href="billing.php">&lsaquo; Maintenance billing</a></nav>
 <h1 class="h2 fw-bold">Billing reports</h1><p class="text-secondary"><?=esc($society['name'])?></p>
+<?=billing_navigation('billing-reports.php')?>
 <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-4"><div><label for="month" class="form-label">Month</label><input type="month" class="form-control" id="month" name="month" value="<?=esc($month)?>" required></div><button class="btn btn-primary">View report</button><a class="btn btn-outline-primary" href="?month=<?=esc($month)?>&amp;export=csv">Export invoice CSV</a></form>
 <section class="card panel p-4 mb-4"><h2 class="h4">Invoice totals</h2><p class="text-secondary">Invoices issued for the selected billing month, balances as of today. Reversed payments are excluded. Currencies are kept separate.</p>
 <?php if(!$totals): ?><p class="mb-0">No invoices for this month.</p><?php else: ?>

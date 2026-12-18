@@ -447,6 +447,13 @@ assert "already processed" in subprocess.check_output(["php","app/generate-bills
 assert request("billing.php?month="+current_month).count(">INV-")==register.count(">INV-")
 assert "No schedule has processed" not in request("billing-settings.php")
 report=request("billing-reports.php?month="+current_month)
+assert '<ul class="nav nav-tabs billing-tabs">' in report
+assert '<a class="nav-link active" href="billing-reports.php" aria-current="page">Billing reports</a>' in report
+assert '<a class="nav-link active" href="billing-settings.php" aria-current="page">Recurring billing settings</a>' in request("billing-settings.php")
+billing_tab_page=request("billing.php")
+assert '<a class="nav-link active" href="billing.php" aria-current="page">Bills &amp; Payments</a>' in billing_tab_page
+assert 'aria-label="Billing tools"' not in billing_tab_page
+
 assert "Invoice totals" in report and "R / AUTO-1" in report and "Collections received" in report
 data=list(csv.DictReader(io.StringIO(request("billing-reports.php?month="+current_month+"&export=csv"))))
 assert any(r["Flat"]=="R / AUTO-1" and r["Billed"]=="765.43" and r["Outstanding"]=="765.43" for r in data)
@@ -455,6 +462,7 @@ request("select-society.php",dict(csrf=billing_admin_token,society_id=other),303
 assert "R / AUTO-1" not in request("billing-reports.php?month="+current_month)
 assert "No schedule has processed" in request("billing-settings.php")
 opener=managed_session
+assert 'class="nav nav-tabs billing-tabs"' not in request("billing.php")
 request("billing-settings.php",expected=403)
 request("billing-reports.php",expected=403)
 opener=manager_opener

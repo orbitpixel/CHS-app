@@ -19,8 +19,8 @@ $s=billing_schedule($db,$sid);
 $nextMonth=(new DateTimeImmutable($today))->modify('first day of next month')->format('Y-m');
 page_header('Recurring billing settings',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
-<nav class="mb-3"><a href="billing.php">&lsaquo; Maintenance billing</a></nav>
 <h1 class="h2 fw-bold">Recurring billing settings</h1><p class="text-secondary"><?=esc($society['name'])?></p>
+<?=billing_navigation('billing-settings.php')?>
 <?php alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>'; ?>
 <section class="card panel p-4 mb-4">
 <h2 class="h4">Monthly schedule</h2><p class="text-secondary">Apply the same charges to every active flat once per month. Existing invoices are never replaced. Run the server-side billing task daily; missed months are not backfilled automatically.</p>
