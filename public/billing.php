@@ -38,7 +38,7 @@ page_header('Maintenance Billing & Payments',application_name($db),$user);
 <h1 class="h2 fw-bold">Maintenance Billing &amp; Payments</h1><p class="text-secondary"><?=esc($society['name'])?></p>
 <?php alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success d-print-none" role="status">'.esc($notice).'</div>'; ?>
 <?php if($id===null): ?>
-<?php if(!$owner): $units=sql($db,"SELECT id,wing,flat_number,floor_no FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat' ORDER BY wing,floor_no,flat_number",[$sid])->fetchAll(); ?>
+<?php if(!$owner): ?><nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Billing tools"><a class="btn btn-outline-primary" href="billing-settings.php">Recurring billing settings</a><a class="btn btn-outline-primary" href="billing-reports.php">Billing reports</a></nav><?php $units=sql($db,"SELECT id,wing,flat_number,floor_no FROM chs_units WHERE society_id=? AND status='active' AND unit_type='flat' ORDER BY wing,floor_no,flat_number",[$sid])->fetchAll(); ?>
 <section class="card panel p-4 mb-4"><h2 class="h4">Generate monthly bills</h2><p class="text-secondary">Select one flat or apply the same charges to all active flats. Existing bills for that month are skipped. Issue individual bills first when charges differ.</p>
 <form method="post" class="row g-3">
 <input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="issue">

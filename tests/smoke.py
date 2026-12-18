@@ -398,3 +398,36 @@ request(bill_url,expected=404)
 request("select-society.php",dict(csrf=billing_admin_token,society_id=sid),303)
 assert "Receipt REC-" in request(bill_url)
 print("Monthly invoices, duplicate prevention, exact partial payments, reversal, owner and society isolation passed.")
+# Recurring schedule opt-in, CLI, idempotent runner, financial report and CSV.
+import csv, io
+assert "Recurring billing settings" in request("billing.php")
+post_data=dict(csrf=billing_admin_token,society_id=sid,action="create",wing="R",floor_no="1",flat_number="AUTO-1",unit_type="flat",area_sqft="500")
+request("properties.php",post_data,303)
+current_month=received[:7]
+schedule=dict(charge,csrf=billing_admin_token,enabled="0",start_month=current_month,issue_day="1",due_day="28",maintenance="765.43",parking="0",sinking="0",repair="0",other="0",other_label="")
+request("billing-settings.php",dict(schedule,due_day="0"),400)
+request("billing-settings.php",dict(schedule,society_id=other),409)
+request("billing-settings.php",schedule,303)
+assert "No enabled billing schedules" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
+assert "AUTO-1" not in request("billing.php?month="+current_month)
+request("billing-settings.php",dict(schedule,enabled="1"),303)
+assert "bill(s) issued" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
+register=request("billing.php?month="+current_month)
+assert "R / AUTO-1" in register and "INR 765.43" in register
+assert "already processed" in subprocess.check_output(["php","app/generate-bills.php"],text=True)
+assert request("billing.php?month="+current_month).count(">INV-")==register.count(">INV-")
+assert "No schedule has processed" not in request("billing-settings.php")
+report=request("billing-reports.php?month="+current_month)
+assert "Invoice totals" in report and "R / AUTO-1" in report and "Collections received" in report
+data=list(csv.DictReader(io.StringIO(request("billing-reports.php?month="+current_month+"&export=csv"))))
+assert any(r["Flat"]=="R / AUTO-1" and r["Billed"]=="765.43" and r["Outstanding"]=="765.43" for r in data)
+request("billing-settings.php",dict(schedule,enabled="0"),303)
+request("select-society.php",dict(csrf=billing_admin_token,society_id=other),303)
+assert "R / AUTO-1" not in request("billing-reports.php?month="+current_month)
+assert "No schedule has processed" in request("billing-settings.php")
+opener=managed_session
+request("billing-settings.php",expected=403)
+request("billing-reports.php",expected=403)
+opener=manager_opener
+assert "R / AUTO-1" in request("billing-reports.php?month="+current_month)
+print("Recurring billing, disabled-by-default, safe reruns, financial reports, CSV, and society isolation passed.")

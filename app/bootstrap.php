@@ -14,6 +14,7 @@ function local_request(): bool {
     return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
 }
 function fail_page(string $message, int $status = 503): never {
+    if(PHP_SAPI==='cli'){fwrite(STDERR,$message.PHP_EOL);exit(1);}
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
     header('Cache-Control: no-store');
@@ -30,7 +31,7 @@ function app_config(): array {
     }
     if (!preg_match('/^[A-Za-z0-9_.:-]+$/D', $config['db_host']) ||
         !preg_match('/^[A-Za-z0-9_]+$/D', $config['db_name']) ||
-        trim($config['db_user']) === '' || ($config['db_password'] === '' && !(($config['allow_local_http'] ?? false) === true && local_request() && in_array($config['db_host'], ['localhost','127.0.0.1','::1'], true))) ||
+        trim($config['db_user']) === '' || ($config['db_password'] === '' && !(($config['allow_local_http'] ?? false) === true && (local_request() || PHP_SAPI==='cli') && in_array($config['db_host'], ['localhost','127.0.0.1','::1'], true))) ||
         strlen($config['app_key']) < 32 ||
         !is_int($config['db_port'] ?? null) || $config['db_port'] < 1 || $config['db_port'] > 65535) {
         fail_page('Invalid server configuration. Check database settings and generate a strong application key.');
