@@ -24,14 +24,15 @@ function render_owner_family(array $o,array $data,bool $edit,?int $managerSociet
 }
 function render_owner_vehicles(array $o,bool $edit,?int $managerSociety=null):void {
     $html='<h2 class="h5 fw-bold">Vehicles</h2>';$path=$managerSociety===null?'owner.php?view=vehicles':'flat-owners.php?id='.(int)$o['id'];
-    if($managerSociety!==null&&$edit)$html.='<p>Bikes: <strong>'.esc($o['bike_count']).'</strong> &middot; Cars: <strong>'.esc($o['car_count']).'</strong></p>';
     if($edit)$html.='<form method="post" action="'.esc($path).'">'.owner_form_tokens((int)$o['id'],'vehicles',null,$managerSociety).'<div class="row g-2">'.col(field('bike_count','Number of bikes',$o['bike_count'],3,true,'number','min="0" max="999" step="1"')).col(field('car_count','Number of cars',$o['car_count'],3,true,'number','min="0" max="999" step="1"')).'</div>'.submit_button('Save vehicle counts').'</form>';
     else $html.='<p>Bikes: <strong>'.esc($o['bike_count']).'</strong> &middot; Cars: <strong>'.esc($o['car_count']).'</strong></p>';
     echo panel_html($html);
 }
 function render_owner_tenants(array $o,array $data,bool $edit,?int $managerSociety=null):void {
     $owner=(int)$o['id'];$path=$managerSociety===null?'owner.php?view=tenants':'flat-owners.php?id='.$owner;
-    if($edit){
+    if($edit&&$managerSociety!==null){
+        echo '<p>'.link_button('tenant-directory.php?owner_id='.$owner.'#add-tenant','Add tenant','btn-outline-primary').'</p>';
+    }elseif($edit){
         echo panel_html('<h2 class="h5 fw-bold">Add tenant</h2><form method="post" enctype="multipart/form-data" action="'.esc($path).'">'.owner_form_tokens($owner,'add_tenant',null,$managerSociety).tenant_fields().'<div class="mb-3"><label class="form-label" for="rent_agreement">Rent agreement (optional)</label><input class="form-control" id="rent_agreement" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png"><div class="form-text">PDF, JPEG or PNG, up to 5 MB per document. Upload only documents you are authorised to share with society management.</div></div>'.submit_button('Add tenant').'</form>');
     }
     echo '<h2 class="h5 fw-bold mb-3">Tenant records</h2>';
@@ -48,7 +49,7 @@ function render_owner_tenants(array $o,array $data,bool $edit,?int $managerSocie
 }
 
 function resident_management_nav(array $society,string $current):string {
- $links=can_access($society,'residents')?['residents.php'=>'Resident directory']:[];
+ $links=can_access($society,'residents')?['residents.php'=>'Occupancy records']:[];
  $links+=['flat-owners.php?status=all'=>'Flat owners','tenant-directory.php'=>'Tenants'];
  $html='<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Resident Management">';
  foreach($links as $href=>$label)$html.='<a class="btn '.($current===$href?'btn-primary':'btn-outline-primary').'" href="'.esc($href).'"'.($current===$href?' aria-current="page"':'').'>'.esc($label).'</a>';

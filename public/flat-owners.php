@@ -39,7 +39,7 @@ if(isset($_GET['id'])&&!$id)fail_page('Owner not found.',404);
 $detail=$id?sql($db,$base.' AND o.id=?',[$sid,$id])->fetch():null;
 if($id&&!$detail)fail_page('Owner not found.',404);
 page_header('Flat Owners',application_name($db),$user,false,null,admin_workspace($db,$user));
-echo '<nav class="d-flex gap-2 mb-4">'.link_button('index.php','← Dashboard','btn-outline-secondary').($id?link_button('flat-owners.php','All flat owners'):'').'</nav><h1 class="h2 fw-bold">Resident Management · Flat Owners</h1><p class="text-secondary">'.esc($society['name']).' · Registration identifier: '.esc($society['slug']).'</p>';
+echo '<h1 class="h2 fw-bold">Resident Management · Flat Owners</h1><p class="text-secondary">'.esc($society['name']).' · Registration identifier: '.esc($society['slug']).'</p>';
 echo resident_management_nav($society,'flat-owners.php?status=all');
 alert_list($errors);$notice=take_flash();if($notice!=='')echo '<div class="alert alert-success" role="status">'.esc($notice).'</div>';
 if($detail){

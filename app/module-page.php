@@ -33,7 +33,8 @@ try{
     }
 }catch(Throwable $e){error_log('CHS module query failed');fail_page('Module temporarily unavailable.');}
 $labels=['visitors'=>'Visitor Management','staff'=>'Staff Management','properties'=>'Property Management','residents'=>'Resident Management'];
+$workspace=$security?null:admin_workspace($db,$user);
 $title=$security?($securityView==='log'?"Today's visitor log":'Register visitor'):$labels[$module];
-page_header($title,application_name($db),$user,$security,$security?['html'=>visitor_attention_html($society,$d['attention']),'count'=>count($d['attention'])]:null,$security?null:admin_workspace($db,$user));
-render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter,$securityView);
+page_header($title,application_name($db),$user,$security,$security?['html'=>visitor_attention_html($society,$d['attention']),'count'=>count($d['attention'])]:null,$workspace);
+render_module($module,$labels,$society,$d,$errors,$units,$profiles,$assignments,$assignPage,$assignMore,$residentFilter,$securityView,$workspace!==null);
 page_footer($security);
