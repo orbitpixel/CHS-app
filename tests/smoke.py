@@ -482,7 +482,7 @@ assert "Unresolved complaints" in request("index.php")
 request("staff.php",dict(csrf=manager_token,society_id=sid,action="create",name="Complaint Technician",staff_role="maintenance",shift="Day"),303)
 detail=request(curl)
 assert "Manage complaint" in detail and 'class="admin-shell"' in detail
-technician=re.search(r'<option value="(\d+)">Complaint Technician</option>',detail).group(1)
+technician=re.search(r'<option value="(\d+)"\s*>Complaint Technician</option>',detail).group(1)
 update=dict(csrf=manager_token,society_id=sid,action="update",staff_id=technician,status="in_progress",priority="high",note="Technician assigned")
 request(curl,dict(update,staff_id=staff),400) # security account is not assignable
 request(curl,dict(update,csrf="invalid"),403)
