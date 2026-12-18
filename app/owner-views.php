@@ -53,3 +53,35 @@ function resident_management_nav(array $society,string $current):string {
  $links+=['flat-owners.php?status=all'=>'Flat owners','tenant-directory.php'=>'Tenants'];
  return module_navigation_tabs($links,$current,'Resident Management','resident-tabs');
 }
+
+// Shared self-service and management registration fields. Optional rows are
+// progressively enhanced; one row of each type works without JavaScript.
+function registration_row(string $kind,string $i):string {
+    $f=static fn(string $key,string $label,int $len=120,string $type='text')=>field($kind.'_'.$key.'_'.$i,$label,post_string($kind.'_'.$key.'_'.$i),$len,false,$type);
+    $html=match($kind){
+        'family'=>$f('name','Full name').$f('relationship','Relationship',60),
+        'tenant'=>$f('name','Tenant name').$f('phone','Phone',32,'tel').$f('email','Email (optional)',254,'email').$f('start_date','Tenancy start date',10,'date').$f('end_date','Tenancy end date (optional)',10,'date').'<div class="mb-3"><label class="form-label" for="tenant_document_'.$i.'">Rent agreement (optional)</label><input class="form-control" type="file" id="tenant_document_'.$i.'" name="tenant_document_'.$i.'" accept=".pdf,.jpg,.jpeg,.png"></div>',
+        'parking'=>choose('parking_type_'.$i,'Parking type',['car'=>'Open car parking','bike'=>'Common bike parking'],post_string('parking_type_'.$i)?:'car').$f('number','Parking number',50).$f('registration','Vehicle registration (optional)',30),
+    };
+    // Place each existing field in a responsive grid.
+    $html=str_replace('class="mb-3"','class="mb-3 col-md-6"',$html);
+    return '<div class="border rounded p-3 mb-2" data-registration-row="'.$i.'"><div class="row">'.$html.'</div><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-registration-row>Clear / remove</button></div>';
+}
+function registration_section(string $kind,string $title,string $hint):string {
+    $rows=registration_rows($kind);if(!$rows)$rows=[0];
+    $html='<fieldset class="mb-4" data-registration-section><legend class="h6 fw-bold">'.esc($title).'</legend><p class="form-text">'.esc($hint).'</p><div data-registration-rows>';
+    foreach($rows as $i)$html.=registration_row($kind,(string)$i);
+    return $html.'</div><template data-registration-template>'.registration_row($kind,'__INDEX__').'</template><button type="button" class="btn btn-sm btn-outline-primary" data-add-registration-row>Add another</button></fieldset>';
+}
+function registration_household_fields():string {
+    return '<fieldset class="mb-4"><legend class="h6 fw-bold">Vehicles</legend><div class="row"><div class="col-md-6">'.field('bike_count','Number of bikes',post_string('bike_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div><div class="col-md-6">'.field('car_count','Number of cars',post_string('car_count')?:'0',3,true,'number','min="0" max="999" step="1"').'</div></div></fieldset>'.
+        registration_section('family','Family members (optional)','Enter each family member’s name and relationship. Leave blank if none.').
+        registration_section('parking','Parking numbers (optional)','Submit existing parking numbers for separate review; no parking is assigned automatically.').
+        registration_section('tenant','Tenant details (optional)','If the flat is rented, enter the tenant details and upload a rent agreement, if available. PDF, JPEG or PNG, up to 5 MB each. Only share documents you are authorised to provide. Reattach files if the form returns an error.');
+}
+function render_registration_parking(PDO $db,int $sid,int $owner):void {
+    $rows='';
+    foreach(sql($db,'SELECT vehicle_type,parking_number,vehicle_registration,status FROM chs_parking_claims WHERE owner_id=? AND society_id=? ORDER BY id',[$owner,$sid])->fetchAll() as $p)
+        $rows.='<tr>'.cell($p['vehicle_type']==='car'?'Open car parking':'Common bike parking').cell($p['parking_number']).cell($p['vehicle_registration']).cell(ucfirst($p['status'])).'</tr>';
+    echo panel_html('<h2 class="h5 fw-bold">Submitted parking numbers</h2>'.table_html(['Type','Parking number','Vehicle registration','Status'],$rows));
+}

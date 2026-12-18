@@ -231,9 +231,9 @@ def fresh_session():
 def try_signup(email,wing,flat,expected=400,society_code="main-society"):
     body=request("register-owner.php")
     return request("register-owner.php",dict(csrf=csrf(body),name="Registration Check",email=email,phone="1234567890",society_code=society_code,wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),expected)
-def signup_owner(email,name,wing,flat):
+def signup_owner(email,name,wing,flat,document=None,**extra):
     opener_body=request("register-owner.php")
-    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123"),303)
+    request("register-owner.php",dict(csrf=csrf(opener_body),name=name,email=email,phone="1234567890",society_code="main-society",wing=wing,flat_number=flat,password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",**extra),303,photo=document,photo_field="tenant_document_0")
     body=request("index.php")
     request("index.php",dict(csrf=csrf(body),email=email,password="Synthetic-Owner!123"),303,location="owner.php")
     request("index.php",expected=303,location="owner.php")
@@ -244,7 +244,16 @@ assert "No matching active flat found" in try_signup("owner-a@example.test","B",
 assert "If you have an existing account or pending registration" in try_signup("admin@example.test","B","101")
 # Failed attempts must not create an account. A common wing alias must still
 # create a pending owner for the exact same property, not auto-approve it.
-pending=signup_owner("owner-a@example.test","Owner A","B Wing","101")
+registration_form=request("register-owner.php")
+assert all(x in registration_form for x in ['name="bike_count"','name="family_name_0"','name="tenant_document_0"','name="parking_number_0"','enctype="multipart/form-data"'])
+# A partially filled family row must roll back the owner/account and permit retry.
+request("register-owner.php",dict(csrf=csrf(registration_form),name="Owner A",email="owner-a@example.test",phone="1234567890",society_code="main-society",wing="B",flat_number="101",password="Synthetic-Owner!123",confirm_password="Synthetic-Owner!123",family_name_0="Incomplete Family"),400)
+registration_pdf=b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
+pending=signup_owner("owner-a@example.test","Owner A","B Wing","101",document=registration_pdf,
+    bike_count="2",car_count="1",family_name_0="Signup Family",family_relationship_0="Spouse",
+    family_name_1="Signup Child",family_relationship_1="Child",tenant_name_0="Signup Tenant",
+    tenant_phone_0="1234567890",tenant_email_0="signup-tenant@example.test",tenant_start_date_0="2026-12-01",
+    parking_type_0="car",parking_number_0="SIGNUP-CAR",parking_registration_0="MH12TEST")
 assert "verification is pending" in pending
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
@@ -258,11 +267,21 @@ assert "Owner A" in queue and "Registration identifier: main-society" in queue
 oid=re.search(r'flat-owners.php\?id=(\d+)">View / Review',queue).group(1)
 detail=request("flat-owners.php?id="+oid)
 assert "Owner A" in detail and "Test &lt;Owner&gt;" in detail
+assert all(x in detail for x in ["Signup Family","Signup Child","Signup Tenant","SIGNUP-CAR","Bikes: <strong>2</strong>","Cars: <strong>1</strong>"])
+signup_doc=re.search(r'owner-document.php\?id=(\d+)',detail).group(0)
+assert request(signup_doc,raw=True)==registration_pdf
+assert "SIGNUP-CAR" not in request("parking.php")
+opener=owner_a
+request(signup_doc,expected=403)
+opener=manager_opener
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve"),400)
 request("flat-owners.php?id="+oid,dict(csrf=token,society_id=sid,id=oid,action="approve",verified="yes"),303)
 opener=owner_a
 dashboard=request("owner.php")
 assert "Dashboard" in dashboard and "Family" in dashboard and "Add family member" not in dashboard
+assert "Signup Family" in request("owner.php?view=family")
+assert request(signup_doc,raw=True)==registration_pdf
+assert "SIGNUP-CAR" in request("parking.php")
 assert 'id="admin-sidebar"' not in dashboard
 owner_token=csrf(dashboard)
 def owner_post(view,action,expected=303,**fields):
@@ -332,11 +351,13 @@ assert '<a class="nav-link active" href="tenant-directory.php" aria-current="pag
 assert 'href="residents.php"' not in tenant_tabs
 flat=re.search(r'<option value="(\d+)">A / G01 \(Ground floor\)</option>',listing).group(1)
 managed=dict(csrf=manager_token,society_id=sid,action="create_owner",name="Managed Owner",phone="1234567890",email="managed@example.test",unit_id=flat,bike_count="1",car_count="2",password="",confirm_password="",verified="yes")
-request("flat-owners.php?status=all",managed,303)
+request("flat-owners.php?status=all",dict(managed,family_name_0="Created Family",family_relationship_0="Spouse",tenant_name_0="Created Tenant",tenant_phone_0="1234567890",tenant_start_date_0="2026-12-01",parking_type_0="bike",parking_number_0="MANAGED-BIKE"),303,photo=registration_pdf,photo_field="tenant_document_0")
 listing=request("flat-owners.php?status=all")
 managed_id=re.search(r'<tr><td>Managed Owner</td>.*?flat-owners.php\?id=(\d+)">View / Review',listing).group(1)
 managed_url="flat-owners.php?id="+managed_id
-assert "Not created" in request(managed_url)
+created_detail=request(managed_url)
+assert all(x in created_detail for x in ["Not created","Created Family","Created Tenant","MANAGED-BIKE"])
+assert request(re.search(r'owner-document.php\?id=(\d+)',created_detail).group(0),raw=True)==registration_pdf
 request("flat-owners.php?status=all",managed,400)
 def manager_owner_post(action,expected=303,**fields):
     return request(managed_url,dict(csrf=manager_token,society_id=sid,owner_id=managed_id,action=action,**fields),expected)
@@ -357,13 +378,17 @@ managed_doc=re.search(r'owner-document.php\?id=(\d+)',request(managed_url)).grou
 assert request("owner-document.php?id="+managed_doc,raw=True)==pdf
 # An existing record without login is linked to the verified applicant; data stays intact.
 opener=fresh_session();managed_session=opener
-assert "verification is pending" in signup_owner("managed@example.test","Managed Owner Updated","A","G01")
+assert "verification is pending" in signup_owner("managed@example.test","Managed Owner Updated","A","G01",document=registration_pdf,family_name_0="Linked Family",family_relationship_0="Child",tenant_name_0="Linked Tenant",tenant_phone_0="1234567890",tenant_start_date_0="2026-12-02",parking_type_0="car",parking_number_0="LINKED-CAR")
 opener=manager_opener
 pending_id=re.search(r'flat-owners.php\?id=(\d+)">View / Review',request("flat-owners.php")).group(1)
 request("flat-owners.php?id="+pending_id,dict(csrf=manager_token,society_id=sid,id=pending_id,action="approve",verified="yes"),400)
 request("flat-owners.php?id="+pending_id,dict(csrf=manager_token,society_id=sid,id=pending_id,action="approve",verified="yes",link_existing="yes"),303)
 opener=managed_session
 assert "Managed Family" in request("owner.php?view=family")
+assert "Linked Family" in request("owner.php?view=family")
+assert "Linked Tenant" in request("owner.php?view=tenants")
+assert "LINKED-CAR" in request("parking.php")
+assert 'name="bike_count" type="number" value="3"' in request("owner.php?view=vehicles")
 assert "Managed Tenant Updated" in request("owner.php?view=tenants")
 assert request("owner-document.php?id="+managed_doc,raw=True)==pdf
 request("tenant-directory.php",expected=403)

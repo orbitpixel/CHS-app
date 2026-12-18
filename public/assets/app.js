@@ -236,3 +236,29 @@ jQuery(function ($) {
   owner.on("change", filterParkingTenants);
   filterParkingTenants();
 });
+
+// Repeat optional household fields on both owner registration forms.
+jQuery(function ($) {
+  $(document).on("click", "[data-add-registration-row]", function () {
+    const section = this.closest("[data-registration-section]");
+    const rows = section.querySelector("[data-registration-rows]");
+    const taken = Array.from(rows.children, row => Number(row.dataset.registrationRow));
+    const index = Array.from({length: 10}, (_, i) => i).find(i => !taken.includes(i));
+    if (index === undefined) return;
+    const template = section.querySelector("[data-registration-template]");
+    rows.insertAdjacentHTML("beforeend", template.innerHTML.replaceAll("__INDEX__", String(index)));
+    rows.lastElementChild.querySelector("input,select")?.focus();
+    this.disabled = rows.children.length >= 10;
+  });
+  $(document).on("click", "[data-remove-registration-row]", function () {
+    const row = this.closest("[data-registration-row]");
+    const section = row.closest("[data-registration-section]");
+    const rows = section.querySelector("[data-registration-rows]");
+    if (rows.children.length > 1) row.remove();
+    else row.querySelectorAll("input,select").forEach(input => {
+      if (input.tagName === "SELECT") input.selectedIndex = 0;
+      else input.value = "";
+    });
+    section.querySelector("[data-add-registration-row]").disabled = false;
+  });
+});

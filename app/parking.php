@@ -78,7 +78,7 @@ function parking_mutate(PDO $db,array $society,?array $owner,int $uid):string {
             $reason=clean_field('reason',200);$r=sql($db,'UPDATE chs_parking_assignments SET released_at=?,released_by=?,release_reason=? WHERE id=? AND society_id=? AND released_at IS NULL',[time(),$uid,$reason,id_field('assignment_id'),$sid]);
             if(!$r->rowCount())throw new DomainException('Active assignment not found.');$msg='Parking released. Past charges remain on record.';
         }elseif($action==='reject_claim'){
-            $r=sql($db,"UPDATE chs_parking_claims SET status='rejected',reviewed_at=?,reviewed_by=? WHERE id=? AND society_id=? AND status='pending'",[time(),$uid,id_field('claim_id'),$sid]);if(!$r->rowCount())throw new DomainException('Pending request not found.');$msg='Request rejected.';
+            $r=sql($db,"UPDATE chs_parking_claims SET status='rejected',reviewed_at=?,reviewed_by=? WHERE id=? AND society_id=? AND status='pending' AND EXISTS (SELECT 1 FROM chs_flat_owners o WHERE o.id=chs_parking_claims.owner_id AND o.status IN ('approved','revoked'))",[time(),$uid,id_field('claim_id'),$sid]);if(!$r->rowCount())throw new DomainException('Pending request not found.');$msg='Request rejected.';
         }elseif($action==='toggle_space'){
             $fid=id_field('space_id');$active=choice_field('active',['0','1']);
             if($active==='0'&&sql($db,'SELECT id FROM chs_parking_assignments WHERE society_id=? AND active_space=?',[$sid,$fid])->fetchColumn())throw new DomainException('Release the current assignment before deactivating parking.');
