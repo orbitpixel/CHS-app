@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 const APP_ROOT = __DIR__ . '/..';
-require_once __DIR__.'/demo-guard.php';
 const SNCHS_NAME = 'Shanta Niketan Co-Operative Housing Society';
 const SNCHS_SHORT_NAME = 'SNCHS';
 // Preserve the existing database identifier and all foreign-key relationships.
@@ -59,10 +58,8 @@ function db(array $config): PDO {
         $options[PDO::MYSQL_ATTR_SSL_CA] = $config['db_ssl_ca'];
         $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
     }
-    $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['db_host'], $config['db_port'], $config['db_name']),
+    return new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['db_host'], $config['db_port'], $config['db_name']),
         $config['db_user'], $config['db_password'], $options);
-    demo_guard($pdo,$config);
-    return $pdo;
 }
 // Keep CHS sessions separate from other PHP apps that may use a short GC lifetime.
 function configure_session_storage():void {
@@ -105,8 +102,7 @@ function boot(): array {
         $_SESSION['auth_notice']='Your four-hour session has ended. Please sign in again.';
     }
     if (!isset($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    try { $database=db($config); require_once APP_ROOT.'/app/schema.php'; ensure_schema($database); define('CHS_DEMO_MODE',demo_mode_enabled($config)); return [$config, $database]; }
-    catch (DomainException $e) { fail_page($e->getMessage(),403); }
+    try { $database=db($config); require_once APP_ROOT.'/app/schema.php'; ensure_schema($database); return [$config, $database]; }
     catch (Throwable $e) { fail_page('Database connection failed. Check the server configuration and database user permissions.'); }
 }
 function csrf(): string { return (string)$_SESSION['csrf']; }
