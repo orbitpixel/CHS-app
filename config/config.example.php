@@ -13,4 +13,5 @@ return [
     'society_name' => 'Shanta Niketan Co-Operative Housing Society',
     'allow_local_http' => true, // never enable outside loopback development
     'db_ssl_ca' => '',
+    'demo_mode' => false, // true only in a separate fresh local database ending in _demo
 ];

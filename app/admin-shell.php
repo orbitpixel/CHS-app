@@ -48,6 +48,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
         if(can_access($selected,'finance')){admin_nav_link('finance.php','Financial Reports & Accounting','▥',$active,['finance-voucher.php']);admin_nav_link('tax.php','GST & Taxes','%',$active);}
     }
     if(can_manage_society_logo($selected))admin_nav_link('society-settings.php','Society Settings','⚙',$active);
+    if(in_array('society_admin',$roles,true))admin_nav_link('demo-data.php','Demo Data Management','▧',$active);
     if($workspace['platform']){
         admin_nav_link('admin.php','User & Role Management','♙',$active);
     }

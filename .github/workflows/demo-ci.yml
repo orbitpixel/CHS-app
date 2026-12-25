@@ -1,0 +1,28 @@
+name: Demo data isolation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  demo-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql
+          coverage: none
+      - name: PHP syntax
+        run: find app public config tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - name: Prepare disposable MySQL databases
+        run: |
+          sudo systemctl start mysql
+          SQL="CREATE DATABASE chs_ci_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE chs_ci_live; CREATE DATABASE chs_ci_existing_demo; CREATE USER 'chs_ci'@'localhost' IDENTIFIED BY 'ci-only-password'; GRANT ALL PRIVILEGES ON chs_ci_demo.* TO 'chs_ci'@'localhost'; GRANT ALL PRIVILEGES ON chs_ci_live.* TO 'chs_ci'@'localhost'; GRANT ALL PRIVILEGES ON chs_ci_existing_demo.* TO 'chs_ci'@'localhost';"
+          if sudo mysql -e "SELECT 1" >/dev/null 2>&1; then sudo mysql -e "$SQL"; else mysql -uroot -proot -e "$SQL"; fi
+      - name: Test demo seed, repeat, role restrictions and transactional reset
+        run: CHS_DEMO_CI=1 php tests/demo-data.php
