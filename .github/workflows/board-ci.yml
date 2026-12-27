@@ -1,0 +1,28 @@
+name: Board members
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  board-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, gd
+          coverage: none
+      - name: PHP syntax
+        run: find app public config tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - name: Prepare disposable MySQL database
+        run: |
+          sudo systemctl start mysql
+          SQL="CREATE DATABASE chs_board_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER 'chs_ci'@'localhost' IDENTIFIED BY 'ci-only-password'; GRANT ALL PRIVILEGES ON chs_board_ci.* TO 'chs_ci'@'localhost';"
+          if sudo mysql -e "SELECT 1" >/dev/null 2>&1; then sudo mysql -e "$SQL"; else mysql -uroot -proot -e "$SQL"; fi
+      - name: Test board eligibility, scoped relationships and management actions
+        run: CHS_BOARD_CI=1 php tests/board-members.php

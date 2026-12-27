@@ -233,3 +233,35 @@ body.visitor-photo-open{overflow:hidden}
 .admin-approval-alert{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:38px;min-height:38px;padding:.35rem .5rem}
 .admin-approval-count{position:absolute;top:-.4rem;right:-.4rem;border:2px solid #fff;border-radius:99px;font-size:.7rem;line-height:1}
 .admin-approval-count[hidden]{display:none!important}
+
+/* Board hierarchy: a compact, responsive organisation tree. */
+.board-tree{max-width:1000px;margin:auto;padding:1rem 0}
+.board-level{display:flex;justify-content:center;gap:1rem;position:relative}
+.board-card{flex:0 1 220px;min-width:0;padding:1.05rem .85rem 1rem;background:#fff;border:1px solid #dbe4e7;border-radius:1rem;text-align:center;display:flex;flex-direction:column;align-items:center;box-shadow:0 4px 14px rgba(20,44,59,.05);overflow-wrap:anywhere}
+.board-level-lead .board-card{border-top:3px solid #125a5b;background:#f6fbfa}
+.board-role{font-size:.83rem;font-weight:700;color:#125a5b;margin-bottom:.85rem}
+.board-photo{width:88px;height:88px;object-fit:cover;border-radius:50%;border:3px solid #e2efee;display:block;margin:0 auto .65rem}
+.board-photo-placeholder{background:#e7f1f0;color:#125a5b;font-size:2rem;font-weight:700;display:grid;place-items:center;text-transform:uppercase}
+.board-name{font-size:1.05rem;font-weight:700;margin:0 0 .2rem}
+.board-flat{font-size:.88rem;color:#52636e;margin:0}
+.board-vacant{border-style:dashed;box-shadow:none;background:#f8fafb}
+.board-vacant .board-photo-placeholder{background:#edf1f3;color:#75828c;border-color:#e4e9ed}
+.board-vacant .board-name{font-size:.9rem;color:#64737c;font-weight:500}
+.board-tree-connector{height:24px;width:1px;background:#a8c4c5;margin:auto}
+.board-level-officers{padding-top:15px;max-width:692px;margin:auto}
+.board-level-officers::before{content:"";position:absolute;top:0;left:17%;right:17%;height:1px;background:#a8c4c5}
+.board-level-officers .board-card{position:relative}
+.board-level-officers .board-card::before{content:"";position:absolute;top:-16px;left:50%;height:15px;width:1px;background:#a8c4c5}
+.board-committee{padding:1rem;border:1px solid #e0e8ea;border-radius:1rem;background:#f8fafb}
+.board-level-members{flex-wrap:wrap}
+@media(max-width:680px){
+ .board-level-officers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;padding-top:0}
+ .board-level-officers::before,.board-level-officers .board-card::before{display:none}
+ .board-level-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+ .board-card{padding:.85rem .5rem}
+ .board-photo{width:70px;height:70px}
+ .board-role{font-size:.8rem}
+ .board-name{font-size:.95rem}
+ .board-committee{padding:.75rem}
+}
+@media(max-width:340px){.board-level-officers,.board-level-members{grid-template-columns:1fr}}
