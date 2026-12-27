@@ -38,6 +38,7 @@ function admin_header(string $title,string $brand,array $user,array $workspace):
     if(can_access($selected,'residents')||can_access($selected,'flat-owners')){
         admin_nav_link('flat-owners.php?status=all','Resident Management','◎',$active,['flat-owners.php','tenant-directory.php']);
     }
+    if(can_manage_society_logo($selected))admin_nav_link('board-members.php','Board Members','♙',$active);
     if(can_access($selected,'visitors'))admin_nav_link('visitors.php','Visitor Management','↔',$active);
     if(can_access($selected,'parking'))admin_nav_link('parking.php','Parking Management','P',$active);
     if(can_access($selected,'facilities'))admin_nav_link('facilities.php','Facility Booking','◷',$active);
