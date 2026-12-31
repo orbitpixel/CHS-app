@@ -22,7 +22,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 $hidden=static function(string $action)use($sid):void{?><input type="hidden" name="csrf" value="<?=esc(csrf())?>"><input type="hidden" name="society_id" value="<?=esc($sid)?>"><input type="hidden" name="action" value="<?=esc($action)?>"><?php };
 page_header('Vendor Management',application_name($db),$user,false,null,admin_workspace($db,$user));
 ?>
-<nav class="mb-3"><a href="index.php">&lsaquo; Dashboard</a><?php if($v): ?> · <a href="vendors.php">All vendors</a><?php endif ?></nav>
+<nav class="mb-3"><a href="accounts.php">&lsaquo; Accounts Dashboard</a><?php if($v): ?> · <a href="vendors.php">All vendors</a><?php endif ?></nav>
 <div class="d-flex justify-content-between flex-wrap gap-2"><div><h1 class="h2 fw-bold"><?=$v?esc($v['name']):'Vendor Management'?></h1><p class="text-secondary"><?=esc($society['name'])?></p></div><?php if($v&&$v['active']): ?><a class="btn btn-primary align-self-start" href="vendor-invoice.php?vendor_id=<?=esc($id)?>">Record vendor invoice</a><?php endif ?></div>
 <?php alert_list($errors);$flash=take_flash();if($flash!==''): ?><div class="alert alert-success" role="status"><?=esc($flash)?></div><?php endif ?>
 <section class="card panel p-4 mb-4"><h2 class="h4"><?=$v?'Vendor profile':'Add vendor'?></h2>

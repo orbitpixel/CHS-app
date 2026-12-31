@@ -49,11 +49,20 @@ assert "Bricolage Grotesque" in font_css and "fonts/bricolage-grotesque.woff" in
 assert request("assets/fonts/bricolage-grotesque.woff",raw=True)[:4]==b"wOFF"
 assert "Sign in" in initial and "Installation token" not in initial
 request("visitors.php",expected=303,location="index.php")
+request("accounts.php",expected=303,location="index.php")
 request("index.php",dict(csrf=csrf(initial),email=email,password="wrong"),401)
 dash=login(email,password)
 assert "Synthetic Society" in dash and "Property Management" in dash
 assert 'class="admin-shell"' in dash and 'id="admin-sidebar"' in dash and 'class="admin-main"' in dash
-assert "Maintenance overview" in dash and "Visitor activity" in dash and "Needs attention" in dash
+assert "Maintenance overview" not in dash and "Visitor activity" in dash and "Needs attention" in dash
+assert 'data-workspace="society"' in dash and 'href="index.php" aria-current="true">Society Management' in dash
+assert 'href="accounts.php">Accounts &amp; Finance' in dash
+assert 'href="billing.php"' not in dash and 'href="finance.php"' not in dash
+accounts=request("accounts.php")
+assert 'data-workspace="accounts"' in accounts and 'href="accounts.php" aria-current="true">Accounts &amp; Finance' in accounts
+assert "Maintenance overview" in accounts and "No financial records yet" in accounts
+assert 'href="properties.php"' not in accounts and 'href="visitors.php"' not in accounts
+assert 'href="parking.php?view=charges"' in accounts
 assert 'data-dashboard-metric="flats">0<' in dash
 token=csrf(dash);user_roles=request("admin.php");sid=get_id(user_roles,"society_id")
 assert "User &amp; Role Management" in user_roles and "Synthetic Society" in user_roles
@@ -187,7 +196,7 @@ assert 'id="admin-sidebar"' not in dash
 assert "visitor-notification-count" in dash.split("</header>")[0]
 assert "visitor-card" not in dash and 'id="security-visitor-log"' not in dash
 assert 'capture="environment"' in dash and "B / 101" in dash
-request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
+request("staff.php",expected=403);request("residents.php",expected=403);request(url,expected=403);request("billing.php",expected=403);request("complaints.php",expected=403);request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("accounts.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 mobile=request("visitors.php?view=log")
 assert 'class="security-mobile"' in mobile and "visitor-card" in mobile
 assert 'capture="environment"' not in mobile and 'id="visitor_photo"' not in mobile
@@ -295,7 +304,7 @@ assert 'id="owner-header-nav"' not in pending and 'id="owner-notifications"' not
 request("owner.php?view=family",expected=403)
 request("billing.php",expected=403)
 request("complaints.php",expected=403)
-request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
+request("notices.php",expected=403);request("facilities.php",expected=403);request("parking.php",expected=403);request("finance.php",expected=403);request("accounts.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403)
 request("owner.php?view=tenants",dict(csrf=csrf(pending),owner_id="1",action="vehicles",bike_count="1",car_count="2"),403)
 request("flat-owners.php",expected=403);request("visitors.php",expected=403);request("owner-approval-alerts.php",expected=403)
 # Retrying a pending registration cannot change identity, create a new flat,
@@ -594,14 +603,22 @@ print("Recurring billing, disabled-by-default, safe reruns, financial reports, C
 # Full-screen role-aware shell and real dashboard data, including society isolation.
 opener=manager_opener
 dash=request("index.php")
-assert 'class="admin-shell"' in dash and "Maintenance overview" in dash
+assert 'class="admin-shell"' in dash and "Maintenance overview" not in dash
+accounts=request("accounts.php")
+assert 'data-workspace="accounts"' in accounts and "Maintenance overview" in accounts
+assert "Member receivables" in accounts and "Cash balance" in accounts
+assert "Visitor activity" not in accounts and 'href="properties.php"' not in accounts
 assert 'data-dashboard-metric="owners">3<' in dash
 assert '<meter class="dash-meter"' in dash
 for path in ["staff.php","visitors.php","flat-owners.php","tenant-directory.php","billing.php","billing-settings.php","billing-reports.php"]:
-    assert 'class="admin-shell"' in request(path),path
+    screen=request(path)
+    assert 'class="admin-shell"' in screen,path
+    assert ('data-workspace="accounts"' if path.startswith("billing") else 'data-workspace="society"') in screen,path
 opener=managed_session
 assert 'id="admin-sidebar"' not in request("owner.php")
 assert 'id="admin-sidebar"' not in request("billing.php")
+assert "admin-workspace-switcher" not in request("billing.php")
+request("accounts.php",expected=403)
 print("Role-aware admin workspace and dashboard data passed.")
 
 # Complaint registration, scoped attachment, assignment, resolution, reopening and feedback.
@@ -886,7 +903,11 @@ p=request("parking.php")
 car=re.search(r'<option value="(\d+)">C-1 · Open car parking</option>',p).group(1)
 bike=re.search(r'<option value="(\d+)">B-1 · Common bike parking</option>',p).group(1)
 pmonth=re.search(r'name="first_month"[^>]*value="(\d{4}-\d{2})"',p).group(1)
-pday=re.search(r'name="due_date"[^>]*value="(\d{4}-\d{2}-\d{2})"',p).group(1)
+assert 'data-workspace="society"' in p and "Generate parking charges" not in p
+pcharges=request("parking.php?view=charges")
+assert 'data-workspace="accounts"' in pcharges and "Generate parking charges" in pcharges
+assert "Add parking inventory" not in pcharges and "Assign parking</h2>" not in pcharges
+pday=re.search(r'name="due_date"[^>]*value="(\d{4}-\d{2}-\d{2})"',pcharges).group(1)
 opener=facility_owner
 p=request("owner.php?view=vehicles")
 assert "Open My Parking" in p and 'action="parking.php"' not in p
@@ -913,12 +934,13 @@ p=request("parking.php")
 assert "Managed Tenant Updated" in p and "MH12 XX 1234" in p
 parking_post("generate",month=pmonth,due_date=pday)
 parking_post("generate",month=pmonth,due_date=pday)
-p=request("parking.php")
+p=request("parking.php?view=charges")
 cids=re.findall(r'parking.php\?charge=(\d+)',p)
 assert len(cids)==2
 chargepages=[request("parking.php?charge="+x) for x in cids]
 ci=next(i for i,q in enumerate(chargepages) if "C-1" in q)
 cpage=chargepages[ci];curl="parking.php?charge="+cids[ci]
+assert 'data-workspace="accounts"' in cpage
 assert "250.00" in cpage
 assert "1,200.00" in chargepages[1-ci]
 pmt=dict(csrf=csrf(cpage),society_id=sid,action="record",amount="100",method="cash",reference_no="",payment_date=pday,request_key=get_id(cpage,"request_key"))
@@ -946,6 +968,8 @@ request("select-society.php",dict(csrf=ct,society_id=other),303)
 request(curl,expected=404)
 request("parking.php?owner_id="+managed_id,expected=404)
 assert "C-1" not in request("parking.php")
+assert "C-1" not in request("parking.php?view=charges")
+assert "C-1" not in request("accounts.php")
 request("select-society.php",dict(csrf=ct,society_id=sid),303)
 assert "C-1" in request(curl)
 opener=fresh_session()
@@ -1016,7 +1040,7 @@ assert any(r["Invoice"]=="PK-"+cids[ci] and r["Outstanding"]=="250.00" for r in 
 assert any(r["Account"]=="Electricity" and r["Amount"]=="125.50" for r in report("income"))
 request("finance.php?year=9999",expected=400)
 opener=facility_owner
-request("finance.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
+request("finance.php",expected=403);request("accounts.php",expected=403);request("tax.php",expected=403);request("vendors.php",expected=403);request(vurl,expected=403);request(aurl,expected=403)
 opener=facility_manager
 reverse=dict(csrf=csrf(request(vurl)),society_id=sid,action="reverse",reason="Correction of expense")
 request(vurl,reverse,303)
@@ -1116,7 +1140,8 @@ request(vurl,contract,303,photo=pdf,photo_field="attachment")
 request(vurl,contract,303,photo=pdf,photo_field="attachment")
 page=request(vurl)
 assert "Expires soon" in page and "Lift AMC fixture" in request("vendors.php")
-assert "Expiring vendor contracts" in request("index.php")
+assert "Expiring vendor contracts" not in request("index.php")
+assert "Expiring vendor contracts" in request("accounts.php")
 cid=get_id(page,"contract_id")
 doc="vendor-document.php?type=contract&id="+cid
 assert request(doc,raw=True)==pdf
