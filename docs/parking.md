@@ -8,7 +8,7 @@ Each allocation has a configured amount (zero for free parking), monthly or year
 
 ## Generate and collect
 
-Use **Parking Management → Generate parking charges** to issue the eligible current-month charges for the selected society. Repeating generation is safe: each assignment and billing period has a unique charge. Payments can be recorded, partially paid, and reversed with a reason. No online payment or automatic debit is performed. Parking charges have their own register; do not include the same parking fee in maintenance billing. Parking has not yet been consolidated into the maintenance financial reports.
+Use **Accounts & Finance → Parking Charges & Payments → Generate parking charges** to issue the eligible current-month charges for the selected society. Repeating generation is safe: each assignment and billing period has a unique charge. Payments can be recorded, partially paid, and reversed with a reason. No online payment or automatic debit is performed. Parking charges have their own register; do not include the same parking fee in maintenance billing. Parking has not yet been consolidated into the maintenance financial reports.
 
 For automatic generation, after verifying the rates, administrators may explicitly schedule this separate CLI task on Windows Task Scheduler (daily):
 
@@ -19,4 +19,4 @@ D:\xampp\php\php.exe app\generate-parking.php --issue
 
 Run with the appropriate local paths and restricted account. It processes the current month for active eligible assignments across all societies and sets the due date to the 28th or today if later. The task issues real charges; without the explicit --issue flag it does not run. A manual charge issued first retains its original due date. Existing maintenance scheduler behavior is unchanged.
 
-Schema installation is additive and automatic; back up the database before pulling the new code. The dedicated Parking Management page shows inventory counts and assignment/payment registers. The admin dashboard displays pending owner parking claims.
+Schema installation is additive and automatic; back up the database before pulling the new code. Society Management → Parking Management shows inventory and assignments. Accounts & Finance → Parking Charges & Payments shows charge and payment registers. The admin dashboard displays pending owner parking claims.
